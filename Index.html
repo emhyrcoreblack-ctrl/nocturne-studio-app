@@ -671,27 +671,12 @@
 .tree-layer-header{display:flex;align-items:center;gap:3px}.tree-layer-header>.tree-row{flex:1;min-width:0}.tree-object-row{display:flex;align-items:center;gap:2px}.tree-object-row>.tree-row{flex:1;min-width:0}.tree-visibility{flex:0 0 28px;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:#9fb5ce;font-size:15px}.tree-visibility:hover{background:#263d56;color:#fff}.tree-visibility-object{font-size:13px}.tree-layer-header.active>.tree-row{background:#1c3b5b;color:#e5f1ff}#dockModeling:disabled{opacity:.32!important;cursor:not-allowed!important;filter:grayscale(1)}
 
 
+/* Calculadora de cotas */
+.dimension-calculator-backdrop{position:fixed;inset:0;z-index:1000;background:transparent;pointer-events:none}.dimension-calculator{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(252px,calc(100vw - 22px));max-height:calc(100dvh - 28px - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;padding:7px;border:1px solid #3b4c63;border-radius:13px;background:#1a2533;box-shadow:0 10px 28px #0009;color:#edf3fb;pointer-events:auto}.dimension-calculator header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:-1px -1px 6px;padding:3px 4px;border-radius:8px;background:#223247;cursor:grab;touch-action:none;user-select:none}.dimension-calculator header:active{cursor:grabbing}.dimension-calculator header strong{font-size:11px}.dimension-calculator header button{width:25px;height:25px;padding:0;font-size:17px}.dimension-expression-label{display:block;color:#aab8ca;font-size:9px;margin-bottom:3px}.dimension-expression-input{box-sizing:border-box;width:100%;height:33px;border:1px solid #5a7595;border-radius:8px;background:#0d1622;color:#fff;padding:0 7px;font-size:14px;text-align:right}.dimension-expression-result{display:block;min-height:15px;padding:2px 2px;color:#91c6ff;text-align:right;font-size:9px}.dimension-expression-result[data-valid="false"]{color:#ff9c9c}.dimension-unit-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:4px 0 5px}.dimension-unit-row button{height:24px;padding:0 2px;border-radius:6px;background:#202f42;border-color:#3b506a;font-size:10px;font-weight:650}.dimension-unit-row button.active{background:#31577f;border-color:#76a9df;color:#fff}.dimension-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 7px}.dimension-keypad button{height:30px;min-width:0;padding:0;background:#29394d;border-color:#3b506a;font-size:13px}.dimension-keypad button[data-key="apply"]{background:#285d91;border-color:#4789c5;font-size:17px;font-weight:700}.dimension-calculator footer{display:flex;gap:5px}.dimension-calculator footer button{flex:1;min-width:0;height:26px;padding:0 5px;font-size:10px}.dimension-calculator .dimension-apply{background:#285d91;border-color:#4789c5}@media(max-height:560px){.dimension-calculator{padding:5px}.dimension-calculator header{margin-bottom:3px}.dimension-expression-input{height:28px}.dimension-unit-row button{height:21px}.dimension-keypad{gap:3px}.dimension-keypad button{height:22px}.dimension-calculator footer button{height:22px}}
 /* Cotas */
 .dim-label{position:absolute;z-index:6;transform:translate(-50%,-50%);padding:3px 9px;border:1px solid #4d82bd;border-radius:6px;background:#142236f2;color:#e4edf8;font:650 13px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;touch-action:manipulation}
 .dim-label:hover{background:#1f3a5a;border-color:#8ebaff}
 #dimHint{display:none;position:absolute;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:8px 12px;border:1px solid #3a536f;border-radius:9px;background:#111d2bee;color:#cbd8e7;font-size:12px;text-align:center;pointer-events:none}
-#dimEditor{position:fixed;z-index:1200;top:150px;left:50%;transform:translateX(-50%);width:min(330px,calc(100vw - 20px));padding:12px;background:#111d2b;border:1px solid #40536b;border-radius:12px;box-shadow:0 14px 40px #000a;color:#e5edf7}
-#dimEditor[hidden]{display:none}
-.dim-editor-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px}
-.dim-editor-head button{width:32px;height:32px;padding:0;border:0;background:#23364b;color:#e5edf7;border-radius:8px;font-size:20px;line-height:1}
-.dim-editor-row{display:flex;align-items:center;gap:8px}
-.dim-editor-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid #3b4a60;border-radius:9px;background:#0b111a;color:#fff;font-size:18px;font-variant-numeric:tabular-nums}
-.dim-editor-row span{color:#9fb2c8;font-size:13px;min-width:22px}
-#dimEditorModes{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
-#dimEditorModes:empty{display:none}
-#dimEditorModes button{flex:1;padding:9px 6px;font-size:12px;border-radius:8px;background:#172638;border:1px solid #2a3d54;color:#d6e2f0}
-#dimEditorModes button.active{background:#24476b;border-color:#6aa5df;color:#fff}
-#dimEditorMsg{margin:8px 0 0;color:#f0a0aa;font-size:12px}
-#dimEditorMsg:empty{display:none}
-.dim-editor-actions{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
-.dim-editor-actions button{padding:10px 18px;border-radius:9px;border:1px solid #3b4a60;background:#1a2a3d;color:#e5edf7;font-size:14px}
-.dim-editor-actions .primary{background:#2d6cb0;border-color:#5b9ad8;color:#fff}
-#dimEditorDelete{background:#3a2229;border-color:#6b2f3b;color:#ffd5da}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -781,7 +766,7 @@
 <div class="viewcube"><div class="cube" id="orientationCube" role="button" tabindex="0" aria-label="Cubo de orientación: tocar para elegir una vista">
 <button class="face front" data-view="front" type="button">FRENTE</button><button class="face back" data-view="back" type="button">ATRÁS</button><button class="face right" data-view="right" type="button">DERECHA</button><button class="face left" data-view="left" type="button">IZQUIERDA</button><button class="face top" data-view="top" type="button">ARRIBA</button><button class="face bottom" data-view="bottom" type="button">ABAJO</button>
 </div></div>
-<div id="dimHint" role="status"></div><div id="dimEditor" role="dialog" aria-label="Editar cota" hidden><div class="dim-editor-head"><strong id="dimEditorTitle">Cota</strong><button type="button" id="dimEditorClose" aria-label="Cerrar">×</button></div><div class="dim-editor-row"><input id="dimEditorInput" type="text" inputmode="decimal" autocomplete="off" aria-label="Valor de la cota"><span id="dimEditorUnit">cm</span></div><div id="dimEditorModes"></div><p id="dimEditorMsg" role="status"></p><div class="dim-editor-actions"><button type="button" id="dimEditorDelete">Eliminar</button><button type="button" id="dimEditorApply" class="primary">Aplicar</button></div></div><div id="sceneStatus">ESPACIO VACÍO · <span id="activeProjectName">PROYECTO</span></div><div id="measureLabel"></div>
+<div id="dimHint" role="status"></div><div id="sceneStatus">ESPACIO VACÍO · <span id="activeProjectName">PROYECTO</span></div><div id="measureLabel"></div>
 <div id="helpPanel"><strong>Cómo dibujar</strong><p>Elige Línea, Rectángulo o Círculo y arrastra una sola vez desde el inicio hasta el final. Con Línea, cada arrastre añade un tramo; cambia a Seleccionar para terminar. Vista dibuja sobre la orientación actual de la cámara; Suelo, Frente y Lado fijan planos conocidos. En Seleccionar puedes girar la vista con un dedo.</p><button id="closeHelp">Entendido</button></div>
 <div id="sceneError"><div><strong>No se pudo iniciar el motor 3D</strong><p id="sceneErrorText">Comprueba tu conexión a Internet y vuelve a intentarlo.</p><button id="retry3D" class="primary">Reintentar</button></div></div>
 </main>
@@ -1099,20 +1084,71 @@ function dimPointer(type,e){
  if(type==='move'){if(dimDown&&Math.hypot(e.clientX-dimDown.x,e.clientY-dimDown.y)>8)dimDown.moved=true;if(dimSel.length&&(e.pointerType!=='touch'||(dimDown&&dimDown.moved)))dimPreview(e.clientX,e.clientY);return;}
  activeTouchPointers.delete(e.pointerId);if(type==='cancel'){dimDown=null;return;}
  const dn=dimDown;dimDown=null;if(!dn||dn.id!==e.pointerId)return;const hit=dn.moved?null:dimHit(e.clientX,e.clientY);if(hit)dimAdd(hit);else if(dimSel.length)dimPlace(e.clientX,e.clientY);}
-function dimParse(d,t){if(d.kind!=='angle'){try{const n=evaluateDimensionExpression(t,{expectedUnit:'length'});if(Number.isFinite(n))return n;}catch(e){}}return dimEval(t);}
 function dimMigrate(){drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m||!Array.isArray(m.dimensions)||!m.dimensions.length)return;m.dimensions.forEach(d=>{if(!d||d.enabled===false||!(d.value>0))return;if(d.type==='distance'&&Number.isInteger(d.a)&&Number.isInteger(d.b))dimensions.push({id:'d-m'+d.id,kind:'linear',a:{o:m.id,p:d.a},b:{o:m.id,p:d.b},mode:'aligned',off:dimScale()*3,sign:1,value:d.value});else if(d.type==='radius'||d.type==='diameter')dimensions.push({id:'d-m'+d.id,kind:d.type,o:m.id,ang:Math.PI/4,value:d.value});});m.dimensions=[];});}
-function dimEval(t){t=String(t).replace(/,/g,'.').trim();if(!/^[0-9+\-*/().\s]+$/.test(t))return NaN;try{return Number(Function('"use strict";return ('+t+')')());}catch(e){return NaN;}}
 function dimPins(d){const {S}=dsBuild(),p=new Set(),add=r=>p.add(r.o+':'+r.p);if(d.kind==='linear')add(d.a);else if(d.kind==='angle')(dsSR(S,d.sa)||[]).forEach(add);return p;}
-function dimEditorMsg(m){document.getElementById('dimEditorMsg').textContent=m||'';}
-function openDimEditor(id){const d=dimensions.find(x=>x.id===id);if(!d)return;dimEditing=id;const ed=document.getElementById('dimEditor');ed.hidden=false;document.getElementById('dimEditorTitle').textContent={linear:'Cota lineal',diameter:'Cota de diámetro',radius:'Cota de radio',angle:'Cota de ángulo'}[d.kind];document.getElementById('dimEditorUnit').textContent=d.kind==='angle'?'°':'cm';const inp=document.getElementById('dimEditorInput');inp.value=String(Math.round(d.value*100)/100);dimEditorMsg('');
- const modes=d.kind==='linear'?[['aligned','Alineada'],['horizontal','Horizontal'],['vertical','Vertical']]:d.kind==='angle'?[]:[['diameter','Ø Diámetro'],['radius','R Radio']],box=document.getElementById('dimEditorModes');box.replaceChildren();modes.forEach(([m,t])=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=(d.kind==='linear'?d.mode:d.kind)===m?'active':'';b.addEventListener('click',()=>dimSetMode(d.id,m));box.appendChild(b);});setTimeout(()=>{inp.focus();inp.select();},30);}
-function closeDimEditor(){dimEditing=null;const ed=document.getElementById('dimEditor');if(ed)ed.hidden=true;}
-function dimSetMode(id,m){const d=dimensions.find(x=>x.id===id);if(!d)return;const {S}=dsBuild();if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v;if((m==='horizontal'&&Math.abs(dx)<1e-6)||(m==='vertical'&&Math.abs(dy)<1e-6)){dimEditorMsg('No aplica: la distancia en esa dirección es cero.');return;}d.mode=m;d.off=dimOff(d,A,B,d._L||{u:(A.u+B.u)/2,v:(A.v+B.v)/2});d.sign=(m==='vertical'?dy:dx)>=0?1:-1;}else d.kind=m;d.value=dimMeasure(S,d);rebuildDims();dimCommit();openDimEditor(id);}
-function dimApplyEditor(){const d=dimensions.find(x=>x.id===dimEditing);if(!d)return;const v=dimParse(d,document.getElementById('dimEditorInput').value);if(!(v>0)||!isFinite(v)||(d.kind==='angle'&&v>=180)){dimEditorMsg(d.kind==='angle'?'Escribe un ángulo entre 0 y 180.':'Escribe un valor mayor que 0.');return;}
- const old=d.value;d.value=v;const r=solveAll(dimPins(d));if(!r.ok){d.value=old;dimEditorMsg(r.reason);return;}rebuildDims();drawDimHi();closeDimEditor();dimCommit();}
-function dimDelete(){if(!dimEditing)return;dimensions=dimensions.filter(x=>x.id!==dimEditing);closeDimEditor();rebuildDims();dimCommit();}
+const dimTitles={linear:'Cota lineal',diameter:'Cota de diámetro',radius:'Cota de radio',angle:'Cota de ángulo'};
+function closeDimEditor(){dimEditing=null;}
+async function openDimEditor(id){const d=dimensions.find(x=>x.id===id);if(!d||dimEditing)return;dimEditing=id;
+ const res=await requestDimensionValue(dimTitles[d.kind],Math.round(d.value*100)/100,{angle:d.kind==='angle'});dimEditing=null;
+ if(typeof res!=='number')return;
+ const old=d.value;d.value=res;const r=solveAll(dimPins(d));if(!r.ok){d.value=old;dimHint(r.reason);return;}rebuildDims();drawDimHi();dimCommit();dimHint('Cota aplicada: '+dimText(d));}
 function startSketchDimension(){setTool(activeTool==='dimension'?'select':'dimension');}
-function dimInit(){const $=id=>document.getElementById(id);window.addEventListener('nocturne-toggle-dimension',startSketchDimension);['radiusDimensionTool','diameterDimensionTool','linearDimensionTool'].forEach(id=>{const el=$(id);if(el)el.addEventListener('click',startSketchDimension);});$('dimEditorApply').addEventListener('click',dimApplyEditor);$('dimEditorDelete').addEventListener('click',dimDelete);$('dimEditorClose').addEventListener('click',closeDimEditor);$('dimEditorInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();dimApplyEditor();}else if(e.key==='Escape')closeDimEditor();});}
+function dimInit(){const $=id=>document.getElementById(id);window.addEventListener('nocturne-toggle-dimension',startSketchDimension);['radiusDimensionTool','diameterDimensionTool','linearDimensionTool'].forEach(id=>{const el=$(id);if(el)el.addEventListener('click',startSketchDimension);});}
+function requestDimensionValue(title,initial,opts={}){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');overlay.className='dimension-calculator-backdrop';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','false');overlay.setAttribute('aria-label',title);
+  overlay.innerHTML='<section class="dimension-calculator"><header><strong>'+title+'</strong><button type="button" data-calc-close aria-label="Cerrar">×</button></header><label class="dimension-expression-label" for="dimensionExpressionInput">Medida · cm</label><input id="dimensionExpressionInput" class="dimension-expression-input" type="text" inputmode="none" autocomplete="off" spellcheck="false"><output class="dimension-expression-result" aria-live="polite"></output><div class="dimension-unit-row"><button type="button" data-unit="cm" class="active">cm</button><button type="button" data-unit="ft">ft</button><button type="button" data-unit="in">in</button><button type="button" data-unit="deg" aria-label="Grados, para cotas angulares">deg</button></div><div class="dimension-keypad"><button type="button" data-key="(">(</button><button type="button" data-key=")">)</button><button type="button" data-key="sign">±</button><button type="button" data-key="back">⌫</button><button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key="/">÷</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="-">−</button><button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="+">+</button><button type="button" data-key="clear">C</button><button type="button" data-key="0">0</button><button type="button" data-key=".">.</button><button type="button" data-key="apply" aria-label="Aplicar">✓</button></div><footer><button type="button" data-calc-cancel>Cancelar</button><button type="button" data-calc-apply class="dimension-apply">Aplicar cota</button></footer></section>';
+  overlay.style.cssText='position:fixed!important;inset:0!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483000!important;pointer-events:auto!important;background:transparent!important;';document.body.appendChild(overlay);const input=overlay.querySelector('#dimensionExpressionInput'),output=overlay.querySelector('.dimension-expression-result'),panel=overlay.querySelector('.dimension-calculator');panel.style.cssText+=';position:fixed!important;display:block!important;visibility:visible!important;opacity:1!important;z-index:2147483001!important;pointer-events:auto!important;';input.value=String(initial??'1');
+  const close=value=>{overlay.remove();resolve(value);};
+  const uLab=opts.angle?'°':' cm';
+  if(opts.angle){overlay.querySelector('.dimension-expression-label').textContent='Medida · grados';const ur=overlay.querySelector('.dimension-unit-row');if(ur)ur.style.display='none';}
+  const update=()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:'length'});output.textContent=Number.isFinite(value)?'= '+value.toLocaleString('es-PE',{maximumFractionDigits:6})+uLab:'Expresión inválida';output.dataset.valid=String(Number.isFinite(value)&&value>0);}catch(error){output.textContent=error.message;output.dataset.valid='false';}};
+  const insert=key=>{const a=input.selectionStart??input.value.length,b=input.selectionEnd??a;input.setRangeText(key,a,b,'end');input.focus();update();};
+  input.addEventListener('input',update);
+  const drag=panel.querySelector('header');
+  let dragState=null;
+  drag.addEventListener('pointerdown',event=>{
+   if(event.target.closest('button'))return;
+   const rect=panel.getBoundingClientRect();dragState={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
+   panel.style.left=rect.left+'px';panel.style.top=rect.top+'px';panel.style.transform='none';
+   if(drag.setPointerCapture)drag.setPointerCapture(event.pointerId);event.preventDefault();
+  });
+  drag.addEventListener('pointermove',event=>{
+   if(!dragState)return;
+   const left=Math.max(4,Math.min(window.innerWidth-panel.offsetWidth-4,dragState.left+event.clientX-dragState.x));
+   const top=Math.max(4,Math.min(window.innerHeight-panel.offsetHeight-4,dragState.top+event.clientY-dragState.y));
+   panel.style.left=left+'px';panel.style.top=top+'px';
+  });
+  const stopDrag=()=>{dragState=null;};
+  drag.addEventListener('pointerup',stopDrag);drag.addEventListener('pointercancel',stopDrag);
+  overlay.querySelector('[data-calc-close]').addEventListener('click',()=>close(null));
+  overlay.querySelector('[data-calc-cancel]').addEventListener('click',()=>close(null));
+  overlay.querySelectorAll('[data-unit]').forEach(button=>button.addEventListener('click',()=>{
+   const unit=button.dataset.unit;
+   if(unit==='deg'){output.textContent='deg se habilitará al incorporar cotas angulares.';output.dataset.valid='false';return;}
+   try{
+    const cm=evaluateDimensionExpression(input.value,{expectedUnit:'length'});
+    const factor=unit==='ft'?30.48:unit==='in'?2.54:1;
+    input.value=String(Number((cm/factor).toFixed(8)))+unit;
+    overlay.querySelectorAll('[data-unit]').forEach(item=>item.classList.toggle('active',item===button));
+    update();input.focus();input.select();
+   }catch(error){output.textContent=error.message;output.dataset.valid='false';}
+  }));
+  overlay.querySelectorAll('[data-key]').forEach(button=>button.addEventListener('click',()=>{
+   const key=button.dataset.key;
+   if(key==='apply'){overlay.querySelector('[data-calc-apply]').click();return;}
+   if(key==='clear')input.value='';
+   else if(key==='back')input.value=input.value.slice(0,-1);
+   else if(key==='sign'){const v=input.value.trim();input.value=v.startsWith('-')?v.slice(1):'-'+v;}
+   else insert(key);
+   input.focus();update();
+  }));
+  overlay.querySelector('[data-calc-apply]').addEventListener('click',()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:'length'});if(!Number.isFinite(value)||value<=0)throw new Error('La medida debe ser mayor que cero.');if(opts.angle&&value>=180)throw new Error('El ángulo debe ser menor que 180°.');close(value);}catch(error){output.textContent=error.message;output.dataset.valid='false';}});
+  overlay.addEventListener('click',event=>{if(event.target===overlay)close(null);});
+  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();overlay.querySelector('[data-calc-apply]').click();}if(event.key==='Escape')close(null);});
+  update();requestAnimationFrame(()=>{input.focus();input.select();});
+ });
+}
 async function startViewport(){
  if(started){resize();animate();return;}
  try{
