@@ -674,8 +674,8 @@
 /* Calculadora de cotas */
 .dimension-calculator-backdrop{position:fixed;inset:0;z-index:1000;background:transparent;pointer-events:none}.dimension-calculator{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(252px,calc(100vw - 22px));max-height:calc(100dvh - 28px - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;padding:7px;border:1px solid #3b4c63;border-radius:13px;background:#1a2533;box-shadow:0 10px 28px #0009;color:#edf3fb;pointer-events:auto}.dimension-calculator header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:-1px -1px 6px;padding:3px 4px;border-radius:8px;background:#223247;cursor:grab;touch-action:none;user-select:none}.dimension-calculator header:active{cursor:grabbing}.dimension-calculator header strong{font-size:11px}.dimension-calculator header button{width:25px;height:25px;padding:0;font-size:17px}.dimension-expression-label{display:block;color:#aab8ca;font-size:9px;margin-bottom:3px}.dimension-expression-input{box-sizing:border-box;width:100%;height:33px;border:1px solid #5a7595;border-radius:8px;background:#0d1622;color:#fff;padding:0 7px;font-size:14px;text-align:right}.dimension-expression-result{display:block;min-height:15px;padding:2px 2px;color:#91c6ff;text-align:right;font-size:9px}.dimension-expression-result[data-valid="false"]{color:#ff9c9c}.dimension-unit-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:4px 0 5px}.dimension-unit-row button{height:24px;padding:0 2px;border-radius:6px;background:#202f42;border-color:#3b506a;font-size:10px;font-weight:650}.dimension-unit-row button.active{background:#31577f;border-color:#76a9df;color:#fff}.dimension-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 7px}.dimension-keypad button{height:30px;min-width:0;padding:0;background:#29394d;border-color:#3b506a;font-size:13px}.dimension-keypad button[data-key="apply"]{background:#285d91;border-color:#4789c5;font-size:17px;font-weight:700}.dimension-calculator footer{display:flex;gap:5px}.dimension-calculator footer button{flex:1;min-width:0;height:26px;padding:0 5px;font-size:10px}.dimension-calculator .dimension-apply{background:#285d91;border-color:#4789c5}@media(max-height:560px){.dimension-calculator{padding:5px}.dimension-calculator header{margin-bottom:3px}.dimension-expression-input{height:28px}.dimension-unit-row button{height:21px}.dimension-keypad{gap:3px}.dimension-keypad button{height:22px}.dimension-calculator footer button{height:22px}}
 /* Cotas */
-.dim-label{position:absolute;z-index:6;transform:translate(-50%,-50%);padding:3px 9px;border:1px solid #4d82bd;border-radius:6px;background:#142236f2;color:#e4edf8;font:650 13px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;touch-action:manipulation}
-.dim-label:hover{background:#1f3a5a;border-color:#8ebaff}
+.dim-label{position:absolute;z-index:6;transform:translate(-50%,-50%);padding:6px 8px;border:0;background:transparent;color:#fff;font:700 16px/1.2 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:grab;touch-action:none;text-shadow:0 0 3px #0b111a,0 0 3px #0b111a,0 0 6px #0b111a;-webkit-tap-highlight-color:transparent;user-select:none}
+.dim-label:active{cursor:grabbing}
 #dimHint{display:none;position:absolute;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:8px 12px;border:1px solid #3a536f;border-radius:9px;background:#111d2bee;color:#cbd8e7;font-size:12px;text-align:center;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -721,7 +721,6 @@
   <div id="dockToolGroup"><button type="button" id="dockTools" aria-pressed="false" title="Herramientas de croquis"><span>⚒</span><small>Herramientas</small></button></div>
  </div>
  <div class="dock-bottom">
-  <button type="button" id="dockMeasure" title="Medir"><span>↔</span><small>Medir</small></button>
   <button type="button" id="dockUndo" title="Deshacer"><span>↶</span></button>
   <button type="button" id="dockRedo" title="Rehacer"><span>↷</span></button>
  </div>
@@ -804,7 +803,6 @@
  document.getElementById('dockSketch').addEventListener('click',()=>window.dispatchEvent(new Event('nocturne-toggle-sketch-mode')));
  document.getElementById('dockTools').addEventListener('click',()=>window.dispatchEvent(new Event('nocturne-toggle-sketch-tools')));
  const dockToolGroup=document.getElementById('dockToolGroup');dockToolGroup.appendChild(document.getElementById('activeToolToggle'));
- document.getElementById('dockMeasure').addEventListener('click',()=>window.dispatchEvent(new Event('nocturne-toggle-dimension')));
  document.getElementById('dockUndo').addEventListener('click',()=>document.getElementById('undoButton').click());
  document.getElementById('dockRedo').addEventListener('click',()=>document.getElementById('redoButton').click());
  document.getElementById('treeToggle').addEventListener('click',()=>{workspace.classList.toggle('show-tree');workspace.classList.remove('show-inspector');});
@@ -1035,16 +1033,26 @@ function dimMeasure(S,d){const P=r=>dsPos(S,r);if(d.kind==='linear'){const A=P(d
 function dimOff(d,A,B,L){const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;return d.mode==='horizontal'?L.v-(A.v+B.v)/2:d.mode==='vertical'?L.u-(A.u+B.u)/2:((L.u-A.u)*-dy+(L.v-A.v)*dx)/l;}
 function dimGeom(S,d,sc){const P=r=>dsPos(S,r),seg=[],ln=(a,b)=>seg.push([a.u,a.v,b.u,b.v]),ar=(t,e)=>{const l=sc*.9,h=sc*.3,bx=t.u-e.u*l,by=t.v-e.v*l;seg.push([t.u,t.v,bx-e.v*h,by+e.u*h],[t.u,t.v,bx+e.v*h,by-e.u*h]);};let L;
  if(d.kind==='linear'){const A=P(d.a),B=P(d.b);let A2,B2;if(d.mode==='horizontal'){const y=(A.v+B.v)/2+d.off;A2={u:A.u,v:y};B2={u:B.u,v:y};}else if(d.mode==='vertical'){const x=(A.u+B.u)/2+d.off;A2={u:x,v:A.v};B2={u:x,v:B.v};}else{const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;A2={u:A.u-dy/l*d.off,v:A.v+dx/l*d.off};B2={u:B.u-dy/l*d.off,v:B.v+dx/l*d.off};}
-  const ext=(p0,p1)=>{const dx=p1.u-p0.u,dy=p1.v-p0.v,l=Math.hypot(dx,dy);if(l>1e-9)ln(p0,{u:p1.u+dx/l*sc*.5,v:p1.v+dy/l*sc*.5});};ext(A,A2);ext(B,B2);ln(A2,B2);const dx=B2.u-A2.u,dy=B2.v-A2.v,l=Math.hypot(dx,dy);if(l>1e-9){const e={u:dx/l,v:dy/l};ar(A2,{u:-e.u,v:-e.v});ar(B2,e);}L={u:(A2.u+B2.u)/2,v:(A2.v+B2.v)/2};}
+  const ext=(p0,p1)=>{const ex=p1.u-p0.u,ey=p1.v-p0.v,el=Math.hypot(ex,ey);if(el>1e-9)ln(p0,{u:p1.u+ex/el*sc*.5,v:p1.v+ey/el*sc*.5});};ext(A,A2);ext(B,B2);ln(A2,B2);const dx=B2.u-A2.u,dy=B2.v-A2.v,l=Math.hypot(dx,dy),sh=d.sh||0;let e={u:0,v:0};if(l>1e-9){e={u:dx/l,v:dy/l};ar(A2,{u:-e.u,v:-e.v});ar(B2,e);}L={u:(A2.u+B2.u)/2+e.u*sh,v:(A2.v+B2.v)/2+e.v*sh};}
  else if(d.kind==='angle'){const g=dsAng(S,d.sa,d.sb,d.f1,d.f2),ap=dimApex(S,d);if(!g||!ap)return null;const a1=Math.atan2(g.r1.v,g.r1.u),R=d.rad,pt=a=>({u:ap.u+Math.cos(a)*R,v:ap.v+Math.sin(a)*R}),tg=a=>({u:-Math.sin(a)*g.s,v:Math.cos(a)*g.s});let pr=pt(a1);for(let i=1;i<=24;i++){const q=pt(a1+g.s*g.th*i/24);ln(pr,q);pr=q;}
-  [g.r1,g.r2].forEach(r=>{const n=Math.hypot(r.u,r.v)||1,e={u:r.u/n,v:r.v/n};ln({u:ap.u+e.u*R*.6,v:ap.v+e.v*R*.6},{u:ap.u+e.u*(R+sc*.5),v:ap.v+e.v*(R+sc*.5)});});const t0=tg(a1);ar(pt(a1+g.s*g.th),tg(a1+g.s*g.th));ar(pt(a1),{u:-t0.u,v:-t0.v});const am=a1+g.s*g.th/2;L={u:ap.u+Math.cos(am)*(R+sc*2.2),v:ap.v+Math.sin(am)*(R+sc*2.2)};}
- else{const {C,r}=dsRad(S,d),e={u:Math.cos(d.ang),v:Math.sin(d.ang)},T={u:C.u+e.u*r,v:C.v+e.v*r};ln(d.kind==='diameter'?{u:C.u-e.u*r,v:C.v-e.v*r}:C,T);ar(T,e);if(d.kind==='diameter')ar({u:C.u-e.u*r,v:C.v-e.v*r},{u:-e.u,v:-e.v});const E={u:T.u+e.u*sc*3,v:T.v+e.v*sc*3};ln(T,E);L=E;}
+[g.r1,g.r2].forEach(r=>{const n=Math.hypot(r.u,r.v)||1,e={u:r.u/n,v:r.v/n};ln({u:ap.u+e.u*R*.6,v:ap.v+e.v*R*.6},{u:ap.u+e.u*(R+sc*.5),v:ap.v+e.v*(R+sc*.5)});});const t0=tg(a1);ar(pt(a1+g.s*g.th),tg(a1+g.s*g.th));ar(pt(a1),{u:-t0.u,v:-t0.v});const am=a1+g.s*g.th/2;L={u:ap.u+Math.cos(am)*(R+sc*2.2),v:ap.v+Math.sin(am)*(R+sc*2.2)};}
+ else{const {C,r}=dsRad(S,d),e={u:Math.cos(d.ang),v:Math.sin(d.ang)},T={u:C.u+e.u*r,v:C.v+e.v*r};ln(d.kind==='diameter'?{u:C.u-e.u*r,v:C.v-e.v*r}:C,T);ar(T,e);if(d.kind==='diameter')ar({u:C.u-e.u*r,v:C.v-e.v*r},{u:-e.u,v:-e.v});const pad=d.pad!==undefined?d.pad:sc*3,E={u:T.u+e.u*pad,v:T.v+e.v*pad};ln(T,E);L=E;}
  return {seg,L};}
 function dimTo3(ax,u,v,n){return ax.u.clone().multiplyScalar(u).addScaledVector(ax.v,v).addScaledVector(ax.normal,n);}
 function dimPush(pos,ax,seg,n){seg.forEach(s=>{const a=dimTo3(ax,s[0],s[1],n),b=dimTo3(ax,s[2],s[3],n);pos.push(a.x,a.y,a.z,b.x,b.y,b.z);});}
 function dimLines(mesh,pos){mesh.geometry.dispose();mesh.geometry=new THREE.BufferGeometry();mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));}
 function dimEnsure(){if(dimMesh)return;const mk=(c,o)=>{const m=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true}));m.renderOrder=o;m.frustumCulled=false;scene.add(m);return m;};dimMesh=mk(0x62b4f5,9000);dimHi=mk(0xe8b94b,9001);}
-function dimLabel(d){let el=dimLabels[d.id];if(!el){el=dimLabels[d.id]=document.createElement('button');el.type='button';el.className='dim-label';el.addEventListener('click',e=>{e.stopPropagation();openDimEditor(d.id);});host.appendChild(el);}el.textContent=dimText(d);}
+function dimDrag(d,L){const {S}=dsBuild();
+ if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1,mid={u:(A.u+B.u)/2,v:(A.v+B.v)/2},e=d.mode==='horizontal'?{u:Math.sign(dx)||1,v:0}:d.mode==='vertical'?{u:0,v:Math.sign(dy)||1}:{u:dx/l,v:dy/l};d.off=dimOff(d,A,B,L);d.sh=(L.u-mid.u)*e.u+(L.v-mid.v)*e.v;}
+ else if(d.kind==='angle'){const ap=dimApex(S,d);if(ap)d.rad=Math.max(dimScale()*2,Math.hypot(L.u-ap.u,L.v-ap.v));}
+ else{const {C,r}=dsRad(S,d);d.ang=Math.atan2(L.v-C.v,L.u-C.u);d.pad=Math.max(0,Math.hypot(L.u-C.u,L.v-C.v)-r);}
+ rebuildDims();}
+function dimLabel(d){const id=d.id;let el=dimLabels[id];if(!el){el=dimLabels[id]=document.createElement('button');el.type='button';el.className='dim-label';
+ el.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.button!==0)return;e.stopPropagation();el._drag={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};try{el.setPointerCapture(e.pointerId);}catch(_){}});
+ el.addEventListener('pointermove',e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;if(!s.moved&&Math.hypot(e.clientX-s.x,e.clientY-s.y)<8)return;s.moved=true;e.preventDefault();const dd=dimensions.find(x=>x.id===id),o=dd&&dsBuild().S.o[dimRefs(dd)[0]],L=o&&dimPlanePoint(e.clientX,e.clientY,o.ax);if(L)dimDrag(dd,L);});
+ const end=e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;el._drag=null;if(s.moved)dimCommit();else if(e.type==='pointerup')openDimEditor(id);};
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+ el.addEventListener('click',e=>{if(e.detail===0)openDimEditor(id);});host.appendChild(el);}el.textContent=dimText(d);}
 function rebuildDims(){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),pos=[],n0=dimensions.length,live=new Set();dimScaleUsed=sc;dimensions=dimensions.filter(d=>dimRefs(d).every(id=>S.o[id]));
  dimensions.forEach(d=>{if(dimRefs(d).some(id=>S.o[id].obj.visible===false)){d._p=null;live.add(d.id);if(dimLabels[d.id])dimLabels[d.id].style.display='none';return;}const g=dimGeom(S,d,sc);if(!g)return;const ax=S.o[dimRefs(d)[0]].ax;dimPush(pos,ax,g.seg,.06);d._p=dimTo3(ax,g.L.u,g.L.v,.06);d._L=g.L;live.add(d.id);dimLabel(d);});
  Object.keys(dimLabels).forEach(id=>{if(!live.has(id)){dimLabels[id].remove();delete dimLabels[id];}});dimLines(dimMesh,pos);if(dimensions.length!==n0)saveViewportProject();}
@@ -1377,7 +1385,6 @@ function setTool(tool){
  if(previewObject){disposePreview(previewObject);previewObject=null;}arcPoints=[];
  activeTool=tool;
  if(tool==='dimension'){dimSel=[];dimDraft=null;dimDown=null;if(scene&&dimHi)drawDimHi();dimHintAuto();}else dimLeave();
- {const dm=document.getElementById('dockMeasure');if(dm){dm.setAttribute('aria-pressed',String(tool==='dimension'));dm.classList.toggle('sketch-active',tool==='dimension');}}
  refreshWorkspacePanels();
  
  if(tool!=='line')hideMeasure();
