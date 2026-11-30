@@ -49,3 +49,9 @@ test('rejects incompatible units, malformed expressions and division by zero', (
     assert.throws(() => evaluate(value), value);
   }
 });
+test('normalizes angular expressions and rejects length units in angular cotas', () => {
+  assert.equal(evaluate('45deg', { expectedUnit: 'angle' }), 45);
+  assert.ok(Math.abs(evaluate('1.5707963267948966rad', { expectedUnit: 'angle' }) - 90) < 1e-10);
+  assert.throws(() => evaluate('5cm', { expectedUnit: 'angle' }));
+  assert.throws(() => evaluate('45deg', { expectedUnit: 'length' }));
+});
