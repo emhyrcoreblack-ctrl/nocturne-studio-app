@@ -1137,7 +1137,7 @@ function requestDimensionValue(title,initial,opts={}){
   const close=value=>{overlay.remove();resolve(value);};
   const uLab=opts.angle?'°':' cm';
   if(opts.angle){overlay.querySelector('.dimension-expression-label').textContent='Medida · grados';const ur=overlay.querySelector('.dimension-unit-row');if(ur)ur.style.display='none';}
-  const update=()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:'length'});output.textContent=Number.isFinite(value)?'= '+value.toLocaleString('es-PE',{maximumFractionDigits:6})+uLab:'Expresión inválida';output.dataset.valid=String(Number.isFinite(value)&&value>0);}catch(error){output.textContent=error.message;output.dataset.valid='false';}};
+  const update=()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:opts.angle?'angle':'length'});output.textContent=Number.isFinite(value)?'= '+value.toLocaleString('es-PE',{maximumFractionDigits:6})+uLab:'Expresión inválida';output.dataset.valid=String(Number.isFinite(value)&&value>0);}catch(error){output.textContent=error.message;output.dataset.valid='false';}};
   const insert=key=>{const a=input.selectionStart??input.value.length,b=input.selectionEnd??a;input.setRangeText(key,a,b,'end');input.focus();update();};
   input.addEventListener('input',update);
   const drag=panel.querySelector('header');
@@ -1162,7 +1162,7 @@ function requestDimensionValue(title,initial,opts={}){
    const unit=button.dataset.unit;
    if(unit==='deg'){output.textContent='deg se habilitará al incorporar cotas angulares.';output.dataset.valid='false';return;}
    try{
-    const cm=evaluateDimensionExpression(input.value,{expectedUnit:'length'});
+    const cm=evaluateDimensionExpression(input.value,{expectedUnit:opts.angle?'angle':'length'});
     const factor=unit==='ft'?30.48:unit==='in'?2.54:1;
     input.value=String(Number((cm/factor).toFixed(8)))+unit;
     overlay.querySelectorAll('[data-unit]').forEach(item=>item.classList.toggle('active',item===button));
@@ -1178,7 +1178,7 @@ function requestDimensionValue(title,initial,opts={}){
    else insert(key);
    input.focus();update();
   }));
-  overlay.querySelector('[data-calc-apply]').addEventListener('click',()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:'length'});if(!Number.isFinite(value)||value<=0)throw new Error('La medida debe ser mayor que cero.');if(opts.angle&&value>=180)throw new Error('El ángulo debe ser menor que 180°.');close(value);}catch(error){output.textContent=error.message;output.dataset.valid='false';}});
+  overlay.querySelector('[data-calc-apply]').addEventListener('click',()=>{try{const value=evaluateDimensionExpression(input.value,{expectedUnit:opts.angle?'angle':'length'});if(!Number.isFinite(value)||value<=0)throw new Error('La medida debe ser mayor que cero.');if(opts.angle&&value>=180)throw new Error('El ángulo debe ser menor que 180°.');close(value);}catch(error){output.textContent=error.message;output.dataset.valid='false';}});
   overlay.addEventListener('click',event=>{if(event.target===overlay)close(null);});
   input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();overlay.querySelector('[data-calc-apply]').click();}if(event.key==='Escape')close(null);});
   update();requestAnimationFrame(()=>{input.focus();input.select();});
