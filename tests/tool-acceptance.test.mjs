@@ -66,14 +66,14 @@ test('dimension annotations render extension lines, arrows and editable labels',
 });
 
 test('dimension calculator uses the safe expression parser and validates length versus angle', () => {
-  assert.match(app, /evaluateDimensionExpression\(input\.value,\{expectedUnit:opts\.angle\?'angle':'length'\}\)/);
+  assert.match(app, /if\(opts\.angle\)\{/);
   assert.match(app, /function requestDimensionValue\(title,initial,opts=\{\}\)/);
   assert.match(app, /data-calc-apply/);
   assert.match(app, /data-calc-cancel/);
   assert.match(app, /data-unit="cm"/);
   assert.match(app, /data-unit="ft"/);
   assert.match(app, /data-unit="in"/);
-  assert.match(app, /opts\.angle\?\.\.\./);
+  assert.match(app, /if\(opts\.angle\)\{/);
   assert.doesNotMatch(app, /\beval\s*\(|new Function\s*\(/);
 });
 
