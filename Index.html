@@ -1099,7 +1099,12 @@ function dimMake(S,sel,L){const isPt=e=>e.t==='pt'||e.t==='ctr',ref=e=>({o:e.o,p
  d.value=dimMeasure(S,d);if(d.kind==='angle'&&(d.value<.5||d.value>179.5))return {err:'Las líneas son paralelas: no hay ángulo que acotar.'};
  if(dimensions.some(x=>x.kind===d.kind&&JSON.stringify([x.a,x.b,x.o,x.sa,x.sb])===JSON.stringify([d.a,d.b,d.o,d.sa,d.sb])))return {err:'Ya existe una cota sobre ese elemento. Toca su valor para editarla.'};
  return d;}
-function dimHit(x,y){
+function dimHit(x,y){if(!camera||!drawnObjects.length)return null;camera.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect(),px=x-r.left,py=y-r.top,v=new THREE.Vector3();let best=null,bd=1e9;const tryIt=(e,d,max)=>{if(d<max&&d<bd){best=e;bd=d;}},scr=p=>{v.copy(p).project(camera);return {x:(v.x*.5+.5)*r.width,y:(-.5*v.y+.5)*r.height};},segD=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/l)):0;return Math.hypot(px-a.x-t*dx,py-a.y-t*dy);};
+ drawnObjects.forEach(obj=>{if(obj.visible===false)return;const m=sketchMetaForObject(obj),pts=obj.userData.controlPoints||[];if(!m||pts.length<2)return;const sp=pts.map(scr);
+  if(m.type==='circle'||m.type==='arc'){const c=m.parameters&&Array.isArray(m.parameters.center)?scr(new THREE.Vector3(...m.parameters.center)):{x:sp.reduce((a,p)=>a+p.x,0)/sp.length,y:sp.reduce((a,p)=>a+p.y,0)/sp.length},n=m.type==='arc'?sp.length-1:sp.length;tryIt({t:'ctr',o:m.id},Math.hypot(px-c.x,py-c.y)-6,12);let dm=1e9;for(let i=0;i<n;i++)dm=Math.min(dm,segD(sp[i],sp[(i+1)%sp.length]));tryIt({t:'circ',o:m.id},dm,14);return;}
+  if(!['polyline','rect','line','polygon'].includes(m.type))return;
+  sp.forEach((p,i)=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-p.x,py-p.y)-6,12));const n=obj.userData.closed?sp.length:sp.length-1;for(let i=0;i<n;i++)tryIt({t:'seg',o:m.id,s:i},segD(sp[i],sp[(i+1)%sp.length]),14);});{const o3=scr(new THREE.Vector3(0,0,0));tryIt({t:'pt',o:'__origin',p:0},Math.hypot(px-o3.x,py-o3.y)-6,12);}return best;}
+function dimHitAtCursor(x,y){
  if(!camera||!drawnObjects.length)return null;
  camera.updateMatrixWorld(true);
  const r=renderer.domElement.getBoundingClientRect(),px=x-r.left,py=y-r.top,v=new THREE.Vector3();
@@ -1154,7 +1159,7 @@ function dimPointer(type,e){
   return;
  }
  activeTouchPointers.delete(e.pointerId);if(type==='cancel'){dimDown=null;return;}
- const dn=dimDown;dimDown=null;if(!dn||dn.id!==e.pointerId)return;const hit=dn.moved?null:dimHitAtCursor(e.clientX,e.clientY);if(hit)dimAdd(hit);else if(dimSel.length)dimPlace(e.clientX,e.clientY);dimHover=null;drawDimHi();}
+ const dn=dimDown;dimDown=null;if(!dn||dn.id!==e.pointerId)return;const hit=dn.moved?null:dimHit(e.clientX,e.clientY);if(hit)dimAdd(hit);else if(dimSel.length)dimPlace(e.clientX,e.clientY);dimHover=null;drawDimHi();}
 function dimMigrate(){drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m||!Array.isArray(m.dimensions)||!m.dimensions.length)return;m.dimensions.forEach(d=>{if(!d||d.enabled===false||!(d.value>0))return;if(d.type==='distance'&&Number.isInteger(d.a)&&Number.isInteger(d.b))dimensions.push({id:'d-m'+d.id,kind:'linear',a:{o:m.id,p:d.a},b:{o:m.id,p:d.b},mode:'aligned',off:dimScale()*3,sign:1,value:d.value});else if(d.type==='radius'||d.type==='diameter')dimensions.push({id:'d-m'+d.id,kind:d.type,o:m.id,ang:Math.PI/4,value:d.value});});m.dimensions=[];});}
 function dimPins(d){const {S}=dsBuild(),p=new Set(),add=r=>p.add(r.o+':'+r.p);if(d.kind==='linear')add(d.a);else if(d.kind==='angle')(dsSR(S,d.sa)||[]).forEach(add);return p;}
 const dimTitles={linear:'Cota lineal',diameter:'Cota de diámetro',radius:'Cota de radio',angle:'Cota de ángulo'};
