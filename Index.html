@@ -875,7 +875,7 @@ function normalizeSketchDefinition(meta,closed,points){
  return createSketchDefinition(closed?'profile':'polyline',points,'XZ',{legacy:true});
 }
 function sketchMetaForObject(obj){if(!obj)return null;const points=obj.userData.controlPoints||[];obj.userData.sketch=normalizeSketchDefinition(obj.userData.sketch,obj.userData.closed,points);return obj.userData.sketch;}
-function serializeSketchObject(obj){const meta=sketchMetaForObject(obj);return {closed:!!obj.userData.closed,visible:obj.userData.layerVisible!==false,color:obj.userData&&obj.userData.selectionOriginalColor!==undefined?obj.userData.selectionOriginalColor:(obj.material&&obj.material.color?obj.material.color.getHex():0xe5efff),points:(obj.userData.controlPoints||[]).flatMap(p=>[p.x,p.y,p.z]),sketch:meta?JSON.parse(JSON.stringify(meta)):null};}
+function serializeSketchObject(obj){const meta=sketchMetaForObject(obj);return {closed:!!obj.userData.closed,visible:obj.userData.layerVisible!==false,color:obj.userData&&obj.userData.baseColor!==undefined?obj.userData.baseColor:obj.userData&&obj.userData.selectionOriginalColor!==undefined?obj.userData.selectionOriginalColor:(obj.material&&obj.material.color?obj.material.color.getHex():0xe5efff),points:(obj.userData.controlPoints||[]).flatMap(p=>[p.x,p.y,p.z]),sketch:meta?JSON.parse(JSON.stringify(meta)):null};}
 function attachSketchDefinition(obj,type,start,end){
  if(!obj)return obj;const a=planeCoords(start),b=planeCoords(end);let parameters={};
  if(type==='line')parameters={length:start.distanceTo(end),angle:Math.atan2(b.v-a.v,b.u-a.u)};
@@ -1002,15 +1002,27 @@ function dsErr(S,c){const P=r=>dsPos(S,r);
  if(c.k==='rad')return Math.abs(dsRad(S,c).r-c.value);
  if(c.k==='ang'){const g=dsAng(S,c.a,c.b,c.f1,c.f2);return g?Math.abs(g.th-c.value*Math.PI/180):0;}
  return 0;}
-function dsSolve(S,cons){const worst=()=>Math.max(0,...cons.map(c=>dsErr(S,c)));for(let i=0;i<600;i++){cons.forEach(c=>dsStep(S,c));if(i%5===4&&worst()<1e-9)return true;}return worst()<1e-4;}
+function dsSolve(S,cons,N=600,eps=1e-9){const worst=()=>Math.max(0,...cons.map(c=>dsErr(S,c)));for(let i=0;i<N;i++){cons.forEach(c=>dsStep(S,c));if(i%5===4&&worst()<eps)return true;}return worst()<1e-4;}
+const dsClone=S=>({pins:new Set(),o:Object.fromEntries(Object.entries(S.o).map(([k,o])=>[k,{...o,uv:o.uv.map(p=>({u:p.u,v:p.v})),cen:o.cen?{u:o.cen.u,v:o.cen.v}:null}]))});
+const dsObjs=c=>[c.o,c.ra&&c.ra.o,c.rb&&c.rb.o,c.a&&c.a.o,c.b&&c.b.o].filter(Boolean);
+function dsStatus(S,cons,skip){const res={},ids=Object.keys(S.o).filter(k=>S.o[k].obj&&!(skip&&skip(S.o[k])));
+ const B=dsClone(S);if(!dsSolve(B,cons,2000,1e-12)){ids.forEach(id=>{res[id]='full';});cons.forEach(c=>{if(dsErr(B,c)>1e-4)dsObjs(c).forEach(id=>{if(res[id]!==undefined)res[id]='over';});});return res;}
+ let sz=1;ids.forEach(id=>S.o[id].uv.forEach(p=>{sz=Math.max(sz,Math.abs(p.u),Math.abs(p.v));}));
+ const T=dsClone(S);let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;},dl=sz*2e-3;
+ ids.forEach(id=>{const o=T.o[id];if(o.fixed)return;if(o.type==='circle'&&o.cen){const du=rnd()*dl,dv=rnd()*dl,k=1+rnd()*dl/sz,c0={u:o.cen.u,v:o.cen.v};o.uv.forEach(p=>{p.u=c0.u+(p.u-c0.u)*k+du;p.v=c0.v+(p.v-c0.v)*k+dv;});o.cen.u+=du;o.cen.v+=dv;}else{o.uv.forEach(p=>{p.u+=rnd()*dl;p.v+=rnd()*dl;});if(o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;}}});
+ const okT=dsSolve(T,cons,3000,1e-12),tol=2e-5*sz;
+ ids.forEach(id=>{const a=S.o[id],b=T.o[id];if(a.fixed){res[id]='full';return;}if(!okT){res[id]='under';return;}let full;
+  if(a.type==='circle'&&a.cen){const ra=dsRad(S,{o:id}),rb=dsRad(T,{o:id});full=Math.hypot(ra.C.u-rb.C.u,ra.C.v-rb.C.v)<tol&&Math.abs(ra.r-rb.r)<tol;}
+  else full=a.uv.every((p,i)=>Math.hypot(p.u-b.uv[i].u,p.v-b.uv[i].v)<tol);
+  res[id]=full?'full':'under';});return res;}
 /*DS-END*/
-let dimensions=[],dimSel=[],dimDown=null,dimDraft=null,dimEditing=null,dimMesh=null,dimHi=null,dimScaleUsed=0;const dimLabels={};
+let dimensions=[],dimSel=[],dimDown=null,dimDraft=null,dimEditing=null,dimMesh=null,dimTri=null,dimHi=null,dimScaleUsed=0;const dimLabels={};
 const dimRefs=d=>d.kind==='linear'?[d.a.o,d.b.o]:d.kind==='angle'?[d.sa.o,d.sb.o]:[d.o];
 const dimText=d=>{const n=(Math.round(d.value*100)/100).toFixed(2);return d.kind==='diameter'?'Ø '+n:d.kind==='radius'?'R '+n:d.kind==='angle'?n+'°':n;};
-const dimScale=()=>camera&&controls?Math.max(.2,camera.position.distanceTo(controls.target)*.028):2;
+const dimScale=()=>camera&&controls&&host?Math.max(1e-4,dimPx()*14):2;
 function dimSerialize(){return dimensions.map(d=>JSON.parse(JSON.stringify(d,(k,v)=>k[0]==='_'?undefined:v)));}
 function dimConstraint(d){if(d.kind==='linear')return {k:'dist',ra:d.a,rb:d.b,mode:d.mode,sign:d.sign,value:d.value};if(d.kind==='angle')return {k:'ang',a:d.sa,b:d.sb,f1:d.f1,f2:d.f2,value:d.value};return {k:'rad',o:d.o,value:d.kind==='diameter'?d.value/2:d.value};}
-function dsBuild(pins){const S={o:{},pins:pins||new Set()};let cons=[];
+function dsBuild(pins){const S={o:{},pins:pins||new Set()};let cons=[];S.o.__origin={obj:null,ax:null,type:'origin',closed:false,fixed:true,uv:[{u:0,v:0}],cen:null};
  drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m)return;const ax=sketchPlaneAxes(m),o=m.id,circ=m.type==='circle'||m.type==='arc',pc=circ&&m.parameters&&Array.isArray(m.parameters.center)?new THREE.Vector3(...m.parameters.center):null;
   S.o[o]={obj,ax,type:m.type,closed:!!obj.userData.closed,fixed:!!m.fixed,uv:(obj.userData.controlPoints||[]).map(p=>sketchPointUV(p,ax)),cen:pc?sketchPointUV(pc,ax):null};
   (m.constraints||[]).filter(c=>c&&c.enabled!==false).forEach(c=>{const i=Number.isInteger(c.a)?c.a:0,j=Number.isInteger(c.b)?c.b:1;
@@ -1027,47 +1039,62 @@ function syncSketchParams(obj,S){const m=sketchMetaForObject(obj),p=obj.userData
  else if(m.type==='circle'||m.type==='arc'){const cu=o.cen||dsPos(S,{o:m.id,p:'c'});if(m.parameters.center)m.parameters.center=sketchPointFromUV(new THREE.Vector3(...m.parameters.center),cu,ax).toArray();m.parameters.radius=Math.hypot(o.uv[0].u-cu.u,o.uv[0].v-cu.v);}
  try{m.parametricModel=buildParametricSketchModel(m,p);}catch(e){}
  m.solverStatus='solved';}
-function solveAll(pins){const {S,cons}=dsBuild(pins);if(!Object.keys(S.o).length)return {ok:true};if(!dsSolve(S,cons))return {ok:false,reason:'Conflicto: las restricciones y cotas no se pueden cumplir a la vez, o la geometría está fijada.'};Object.values(S.o).forEach(o=>{const pts=o.obj.userData.controlPoints,next=o.uv.map((q,i)=>sketchPointFromUV(pts[i],q,o.ax));if(next.some((p,i)=>p.distanceToSquared(pts[i])>1e-14)){updateFatStroke(o.obj,next);syncSketchParams(o.obj,S);}});rebuildDims();return {ok:true,status:'solved',dof:0};}
+function solveAll(pins){const {S,cons}=dsBuild(pins);if(!Object.keys(S.o).length)return {ok:true};if(!dsSolve(S,cons))return {ok:false,reason:'Conflicto: las restricciones y cotas no se pueden cumplir a la vez, o la geometría está fijada.'};Object.values(S.o).forEach(o=>{if(!o.obj)return;const pts=o.obj.userData.controlPoints,next=o.uv.map((q,i)=>sketchPointFromUV(pts[i],q,o.ax));if(next.some((p,i)=>p.distanceToSquared(pts[i])>1e-14)){updateFatStroke(o.obj,next);syncSketchParams(o.obj,S);}});rebuildDims();return {ok:true,status:'solved',dof:0};}
 function dimApex(S,d){const sh=dsShared(S,d.sa,d.sb);if(sh)return sh;const sa=dsSR(S,d.sa),sb=dsSR(S,d.sb);if(!sa||!sb)return null;const a=dsPos(S,sa[0]),a1=dsPos(S,sa[1]),b=dsPos(S,sb[0]),b1=dsPos(S,sb[1]),r={u:a1.u-a.u,v:a1.v-a.v},s={u:b1.u-b.u,v:b1.v-b.v},den=r.u*s.v-r.v*s.u;if(Math.abs(den)<1e-9)return null;const t=((b.u-a.u)*s.v-(b.v-a.v)*s.u)/den;return {u:a.u+r.u*t,v:a.v+r.v*t};}
 function dimMeasure(S,d){const P=r=>dsPos(S,r);if(d.kind==='linear'){const A=P(d.a),B=P(d.b);return d.mode==='horizontal'?Math.abs(B.u-A.u):d.mode==='vertical'?Math.abs(B.v-A.v):Math.hypot(B.u-A.u,B.v-A.v);}if(d.kind==='angle'){const g=dsAng(S,d.sa,d.sb,d.f1,d.f2);return g?g.th*180/Math.PI:0;}const {r}=dsRad(S,d);return d.kind==='diameter'?2*r:r;}
 function dimOff(d,A,B,L){const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;return d.mode==='horizontal'?L.v-(A.v+B.v)/2:d.mode==='vertical'?L.u-(A.u+B.u)/2:((L.u-A.u)*-dy+(L.v-A.v)*dx)/l;}
-function dimGeom(S,d,sc){const P=r=>dsPos(S,r),seg=[],ln=(a,b)=>seg.push([a.u,a.v,b.u,b.v]),ar=(t,e)=>{const l=sc*.9,h=sc*.3,bx=t.u-e.u*l,by=t.v-e.v*l;seg.push([t.u,t.v,bx-e.v*h,by+e.u*h],[t.u,t.v,bx+e.v*h,by-e.u*h]);};let L;
+function dimGeom(S,d,sc){const P=r=>dsPos(S,r),seg=[],tri=[],ln=(a,b)=>seg.push([a.u,a.v,b.u,b.v]),AL=sc*.85,AH=sc*.22,ar=(t,e)=>{const bx=t.u-e.u*AL,by=t.v-e.v*AL;tri.push([t.u,t.v,bx-e.v*AH,by+e.u*AH,bx+e.v*AH,by-e.u*AH]);};let L,ed=null;
  if(d.kind==='linear'){const A=P(d.a),B=P(d.b);let A2,B2;if(d.mode==='horizontal'){const y=(A.v+B.v)/2+d.off;A2={u:A.u,v:y};B2={u:B.u,v:y};}else if(d.mode==='vertical'){const x=(A.u+B.u)/2+d.off;A2={u:x,v:A.v};B2={u:x,v:B.v};}else{const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;A2={u:A.u-dy/l*d.off,v:A.v+dx/l*d.off};B2={u:B.u-dy/l*d.off,v:B.v+dx/l*d.off};}
-  const ext=(p0,p1)=>{const ex=p1.u-p0.u,ey=p1.v-p0.v,el=Math.hypot(ex,ey);if(el>1e-9)ln(p0,{u:p1.u+ex/el*sc*.5,v:p1.v+ey/el*sc*.5});};ext(A,A2);ext(B,B2);ln(A2,B2);const dx=B2.u-A2.u,dy=B2.v-A2.v,l=Math.hypot(dx,dy),sh=d.sh||0;let e={u:0,v:0};if(l>1e-9){e={u:dx/l,v:dy/l};ar(A2,{u:-e.u,v:-e.v});ar(B2,e);}L={u:(A2.u+B2.u)/2+e.u*sh,v:(A2.v+B2.v)/2+e.v*sh};}
+  const ext=(p0,p1)=>{const ex=p1.u-p0.u,ey=p1.v-p0.v,el=Math.hypot(ex,ey);if(el>sc*.5)ln({u:p0.u+ex/el*sc*.25,v:p0.v+ey/el*sc*.25},{u:p1.u+ex/el*sc*.4,v:p1.v+ey/el*sc*.4});};ext(A,A2);ext(B,B2);
+  const dx=B2.u-A2.u,dy=B2.v-A2.v,l=Math.hypot(dx,dy),sh=d.sh||0;let e={u:1,v:0};if(l>1e-9)e={u:dx/l,v:dy/l};ed=e;const m={u:(A2.u+B2.u)/2+e.u*sh,v:(A2.v+B2.v)/2+e.v*sh},gw=d._gw||0;
+  if(l>1e-9){if(l<AL*2.6){ar(A2,e);ar(B2,{u:-e.u,v:-e.v});ln({u:A2.u-e.u*AL*1.6,v:A2.v-e.v*AL*1.6},A2);ln(B2,{u:B2.u+e.u*AL*1.6,v:B2.v+e.v*AL*1.6});}
+   else{ar(A2,{u:-e.u,v:-e.v});ar(B2,e);if(gw>0&&Math.abs(sh)+gw/2<l/2-AL){ln(A2,{u:m.u-e.u*gw/2,v:m.v-e.v*gw/2});ln({u:m.u+e.u*gw/2,v:m.v+e.v*gw/2},B2);}else ln(A2,B2);}}
+  L=m;}
  else if(d.kind==='angle'){const g=dsAng(S,d.sa,d.sb,d.f1,d.f2),ap=dimApex(S,d);if(!g||!ap)return null;const a1=Math.atan2(g.r1.v,g.r1.u),R=d.rad,pt=a=>({u:ap.u+Math.cos(a)*R,v:ap.v+Math.sin(a)*R}),tg=a=>({u:-Math.sin(a)*g.s,v:Math.cos(a)*g.s});let pr=pt(a1);for(let i=1;i<=24;i++){const q=pt(a1+g.s*g.th*i/24);ln(pr,q);pr=q;}
-[g.r1,g.r2].forEach(r=>{const n=Math.hypot(r.u,r.v)||1,e={u:r.u/n,v:r.v/n};ln({u:ap.u+e.u*R*.6,v:ap.v+e.v*R*.6},{u:ap.u+e.u*(R+sc*.5),v:ap.v+e.v*(R+sc*.5)});});const t0=tg(a1);ar(pt(a1+g.s*g.th),tg(a1+g.s*g.th));ar(pt(a1),{u:-t0.u,v:-t0.v});const am=a1+g.s*g.th/2;L={u:ap.u+Math.cos(am)*(R+sc*2.2),v:ap.v+Math.sin(am)*(R+sc*2.2)};}
+  [g.r1,g.r2].forEach(r=>{const n=Math.hypot(r.u,r.v)||1,e={u:r.u/n,v:r.v/n};ln({u:ap.u+e.u*R*.6,v:ap.v+e.v*R*.6},{u:ap.u+e.u*(R+sc*.5),v:ap.v+e.v*(R+sc*.5)});});const t0=tg(a1);ar(pt(a1+g.s*g.th),tg(a1+g.s*g.th));ar(pt(a1),{u:-t0.u,v:-t0.v});const am=a1+g.s*g.th/2;L={u:ap.u+Math.cos(am)*(R+sc*2.2),v:ap.v+Math.sin(am)*(R+sc*2.2)};}
  else{const {C,r}=dsRad(S,d),e={u:Math.cos(d.ang),v:Math.sin(d.ang)},T={u:C.u+e.u*r,v:C.v+e.v*r};ln(d.kind==='diameter'?{u:C.u-e.u*r,v:C.v-e.v*r}:C,T);ar(T,e);if(d.kind==='diameter')ar({u:C.u-e.u*r,v:C.v-e.v*r},{u:-e.u,v:-e.v});const pad=d.pad!==undefined?d.pad:sc*3,E={u:T.u+e.u*pad,v:T.v+e.v*pad};ln(T,E);L=E;}
- return {seg,L};}
+ return {seg,tri,L,ed};}
 function dimTo3(ax,u,v,n){return ax.u.clone().multiplyScalar(u).addScaledVector(ax.v,v).addScaledVector(ax.normal,n);}
 function dimPush(pos,ax,seg,n){seg.forEach(s=>{const a=dimTo3(ax,s[0],s[1],n),b=dimTo3(ax,s[2],s[3],n);pos.push(a.x,a.y,a.z,b.x,b.y,b.z);});}
+function dimPushTri(pos,ax,tri,n){tri.forEach(t=>{[0,2,4].forEach(k=>{const q=dimTo3(ax,t[k],t[k+1],n);pos.push(q.x,q.y,q.z);});});}
 function dimLines(mesh,pos){mesh.geometry.dispose();mesh.geometry=new THREE.BufferGeometry();mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));}
-function dimEnsure(){if(dimMesh)return;const mk=(c,o)=>{const m=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true}));m.renderOrder=o;m.frustumCulled=false;scene.add(m);return m;};dimMesh=mk(0x62b4f5,9000);dimHi=mk(0xe8b94b,9001);}
+function dimEnsure(){if(dimMesh)return;const mk=(c,o)=>{const m=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true}));m.renderOrder=o;m.frustumCulled=false;scene.add(m);return m;};dimMesh=mk(0x62b4f5,9000);dimHi=mk(0xe8b94b,9001);dimTri=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0x62b4f5,side:THREE.DoubleSide,depthTest:false,transparent:true}));dimTri.renderOrder=9000;dimTri.frustumCulled=false;scene.add(dimTri);}
 function dimDrag(d,L){const {S}=dsBuild();
  if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1,mid={u:(A.u+B.u)/2,v:(A.v+B.v)/2},e=d.mode==='horizontal'?{u:Math.sign(dx)||1,v:0}:d.mode==='vertical'?{u:0,v:Math.sign(dy)||1}:{u:dx/l,v:dy/l};d.off=dimOff(d,A,B,L);d.sh=(L.u-mid.u)*e.u+(L.v-mid.v)*e.v;}
  else if(d.kind==='angle'){const ap=dimApex(S,d);if(ap)d.rad=Math.max(dimScale()*2,Math.hypot(L.u-ap.u,L.v-ap.v));}
  else{const {C,r}=dsRad(S,d);d.ang=Math.atan2(L.v-C.v,L.u-C.u);d.pad=Math.max(0,Math.hypot(L.u-C.u,L.v-C.v)-r);}
- rebuildDims();}
+ rebuildDims(true);}
 function dimLabel(d){const id=d.id;let el=dimLabels[id];if(!el){el=dimLabels[id]=document.createElement('button');el.type='button';el.className='dim-label';
  el.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.button!==0)return;e.stopPropagation();el._drag={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};try{el.setPointerCapture(e.pointerId);}catch(_){}});
- el.addEventListener('pointermove',e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;if(!s.moved&&Math.hypot(e.clientX-s.x,e.clientY-s.y)<8)return;s.moved=true;e.preventDefault();const dd=dimensions.find(x=>x.id===id),o=dd&&dsBuild().S.o[dimRefs(dd)[0]],L=o&&dimPlanePoint(e.clientX,e.clientY,o.ax);if(L)dimDrag(dd,L);});
+ el.addEventListener('pointermove',e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;if(!s.moved&&Math.hypot(e.clientX-s.x,e.clientY-s.y)<8)return;s.moved=true;e.preventDefault();const dd=dimensions.find(x=>x.id===id),L=dd&&dimPlanePoint(e.clientX,e.clientY,dimAx(dsBuild().S,dd));if(L)dimDrag(dd,L);});
  const end=e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;el._drag=null;if(s.moved)dimCommit();else if(e.type==='pointerup')openDimEditor(id);};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
  el.addEventListener('click',e=>{if(e.detail===0)openDimEditor(id);});host.appendChild(el);}el.textContent=dimText(d);}
-function rebuildDims(){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),pos=[],n0=dimensions.length,live=new Set();dimScaleUsed=sc;dimensions=dimensions.filter(d=>dimRefs(d).every(id=>S.o[id]));
- dimensions.forEach(d=>{if(dimRefs(d).some(id=>S.o[id].obj.visible===false)){d._p=null;live.add(d.id);if(dimLabels[d.id])dimLabels[d.id].style.display='none';return;}const g=dimGeom(S,d,sc);if(!g)return;const ax=S.o[dimRefs(d)[0]].ax;dimPush(pos,ax,g.seg,.06);d._p=dimTo3(ax,g.L.u,g.L.v,.06);d._L=g.L;live.add(d.id);dimLabel(d);});
- Object.keys(dimLabels).forEach(id=>{if(!live.has(id)){dimLabels[id].remove();delete dimLabels[id];}});dimLines(dimMesh,pos);if(dimensions.length!==n0)saveViewportProject();}
-function positionDimLabels(){if(!camera)return;dimensions.forEach(d=>{const el=dimLabels[d.id];if(!el||!d._p)return;const q=d._p.clone().project(camera);if(q.z>1||q.z<-1){el.style.display='none';return;}el.style.display='block';el.style.left=((q.x+1)*.5*host.clientWidth)+'px';el.style.top=((1-q.y)*.5*host.clientHeight)+'px';});if(dimensions.length&&Math.abs(dimScale()-dimScaleUsed)/Math.max(dimScaleUsed,1e-6)>.12){rebuildDims();drawDimHi();}}
+function rebuildDims(skipStatus){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),px=dimPx(),pos=[],tpos=[],n0=dimensions.length,live=new Set();dimScaleUsed=sc;dimensions=dimensions.filter(d=>dimRefs(d).every(id=>S.o[id]));
+ dimensions.forEach(d=>{live.add(d.id);if(dimRefs(d).some(id=>S.o[id].obj&&S.o[id].obj.visible===false)){d._p=null;if(dimLabels[d.id])dimLabels[d.id].style.display='none';return;}
+  dimLabel(d);d._gw=(dimLabels[d.id].offsetWidth+10)*px;const g=dimGeom(S,d,sc);if(!g)return;const ax=dimAx(S,d);dimPush(pos,ax,g.seg,.06);dimPushTri(tpos,ax,g.tri,.06);d._p=dimTo3(ax,g.L.u,g.L.v,.06);d._e3=g.ed?ax.u.clone().multiplyScalar(g.ed.u).addScaledVector(ax.v,g.ed.v):null;d._L=g.L;});
+ Object.keys(dimLabels).forEach(id=>{if(!live.has(id)){dimLabels[id].remove();delete dimLabels[id];}});dimLines(dimMesh,pos);dimLines(dimTri,tpos);if(!skipStatus)updateSketchStatus();if(dimensions.length!==n0)saveViewportProject();}
+function positionDimLabels(){if(!camera)return;const W=host.clientWidth,H=host.clientHeight;dimensions.forEach(d=>{const el=dimLabels[d.id];if(!el||!d._p)return;const q=d._p.clone().project(camera);if(q.z>1||q.z<-1){el.style.display='none';return;}el.style.display='block';const x=(q.x+1)*.5*W,y=(1-q.y)*.5*H;el.style.left=x+'px';el.style.top=y+'px';let rot=0;if(d._e3){const q2=d._p.clone().addScaledVector(d._e3,dimPx()*20).project(camera),a=Math.atan2((1-q2.y)*.5*H-y,(q2.x+1)*.5*W-x)*180/Math.PI;rot=a>90?a-180:a<-90?a+180:a;}el.style.transform='translate(-50%,-50%) rotate('+rot.toFixed(1)+'deg)';});if(dimensions.length&&Math.abs(dimScale()-dimScaleUsed)/Math.max(dimScaleUsed,1e-9)>.12){rebuildDims(true);drawDimHi();}}
 function drawDimHi(){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),pos=[];
- dimSel.forEach(e=>{const o=S.o[e.o];if(!o)return;if(e.t==='pt'||e.t==='ctr'){const p=dsPos(S,{o:e.o,p:e.t==='ctr'?'c':e.p}),h=sc*.35;dimPush(pos,o.ax,[[p.u-h,p.v-h,p.u+h,p.v-h],[p.u+h,p.v-h,p.u+h,p.v+h],[p.u+h,p.v+h,p.u-h,p.v+h],[p.u-h,p.v+h,p.u-h,p.v-h]],.07);}else if(e.t==='seg'){const ix=dsSeg(o,e.s);if(ix)dimPush(pos,o.ax,[[o.uv[ix[0]].u,o.uv[ix[0]].v,o.uv[ix[1]].u,o.uv[ix[1]].v]],.07);}else{dimPush(pos,o.ax,o.uv.map((p,i)=>{const q=o.uv[(i+1)%o.uv.length];return [p.u,p.v,q.u,q.v];}),.07);}});
- if(dimDraft){const g=dimGeom(S,dimDraft,sc);if(g)dimPush(pos,S.o[dimRefs(dimDraft)[0]].ax,g.seg,.07);}dimLines(dimHi,pos);}
+ dimSel.forEach(e=>{const o=S.o[e.o];if(!o)return;const ax=o.ax||dimFallbackAx();if(e.t==='pt'||e.t==='ctr'){const p=dsPos(S,{o:e.o,p:e.t==='ctr'?'c':e.p}),h=sc*.35;dimPush(pos,ax,[[p.u-h,p.v-h,p.u+h,p.v-h],[p.u+h,p.v-h,p.u+h,p.v+h],[p.u+h,p.v+h,p.u-h,p.v+h],[p.u-h,p.v+h,p.u-h,p.v-h]],.07);}else if(e.t==='seg'){const ix=dsSeg(o,e.s);if(ix)dimPush(pos,ax,[[o.uv[ix[0]].u,o.uv[ix[0]].v,o.uv[ix[1]].u,o.uv[ix[1]].v]],.07);}else{dimPush(pos,ax,o.uv.map((p,i)=>{const q=o.uv[(i+1)%o.uv.length];return [p.u,p.v,q.u,q.v];}),.07);}});
+ if(dimDraft){const g=dimGeom(S,dimDraft,sc);if(g){const ax=dimAx(S,dimDraft);dimPush(pos,ax,g.seg,.07);dimPush(pos,ax,g.tri.flatMap(t=>[[t[0],t[1],t[2],t[3]],[t[2],t[3],t[4],t[5]],[t[4],t[5],t[0],t[1]]]),.07);}}dimLines(dimHi,pos);}
 function dimHint(msg){const el=document.getElementById('dimHint');if(!el)return;el.textContent=msg||'';el.style.display=msg?'block':'none';}
 function dimHintAuto(){const k=dimSel.map(e=>e.t);dimHint(activeTool!=='dimension'?'':!k.length?'Toca una línea, un punto, el centro o el borde de un círculo.':k.length===1&&(k[0]==='pt'||k[0]==='ctr')?'Toca otro punto para medir la distancia entre ambos.':k.length===1&&k[0]==='seg'?'Toca un espacio libre para colocar la cota, o toca otra línea para medir el ángulo.':'Toca un espacio libre para colocar la cota.');}
 function dimLeave(){dimSel=[];dimDraft=null;dimDown=null;dimHint('');if(scene&&dimHi)drawDimHi();}
+function dimPx(){const h=Math.max(1,host.clientHeight);if(camera.isOrthographicCamera)return (camera.top-camera.bottom)/Math.max(1e-6,camera.zoom)/h;return 2*camera.position.distanceTo(controls.target)*Math.tan(camera.fov*Math.PI/360)/h;}
+const dimFallbackAx=()=>workPlanes[sketchPlane]||workPlanes.XZ;
+function dimAx(S,d){const id=dimRefs(d).find(x=>x!=='__origin')||'__origin',o=S.o[id];return (o&&o.ax)||dimFallbackAx();}
+function dimPlaneOk(S,sel){const a=S.o[sel[0].o].ax,b=S.o[sel[1].o].ax;return !a||!b||a===b;}
+function updateSketchStatus(){if(!scene||!THREE)return;try{const {S,cons}=dsBuild(),res=dsStatus(S,cons,o=>['ellipse','slot','bezier','point'].includes(o.type));
+ drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m)return;const st=res[m.id]||'full';obj.userData.sketchStatus=st;
+  if(obj.userData.baseColor===undefined)obj.userData.baseColor=obj.userData.selectionOriginalColor!==undefined?obj.userData.selectionOriginalColor:(obj.material&&obj.material.color?obj.material.color.getHex():0xe5efff);
+  if(obj.userData.selectionOriginalColor!==undefined)obj.userData.selectionOriginalColor=obj.userData.baseColor;
+  if(!selectedObjects.includes(obj)&&obj.material&&obj.material.color){obj.material.color.setHex(st==='under'?0x4f8dff:st==='over'?0xe0505c:obj.userData.baseColor);obj.material.needsUpdate=true;}});}catch(e){}}
 function dimMake(S,sel,L){const isPt=e=>e.t==='pt'||e.t==='ctr',ref=e=>({o:e.o,p:e.t==='ctr'?'c':e.p});let d=null;
  if(sel.length===1&&sel[0].t==='circ'){const C=dsPos(S,{o:sel[0].o,p:'c'});d={kind:S.o[sel[0].o].type==='arc'?'radius':'diameter',o:sel[0].o,ang:Math.atan2(L.v-C.v,L.u-C.u)};}
  else if(sel.length===1&&sel[0].t==='seg'){const x=dsSeg(S.o[sel[0].o],sel[0].s);d={kind:'linear',a:{o:sel[0].o,p:x[0]},b:{o:sel[0].o,p:x[1]}};}
- else if(sel.length===2&&sel.every(isPt)){if(S.o[sel[0].o].ax!==S.o[sel[1].o].ax)return {err:'Los elementos están en planos distintos.'};d={kind:'linear',a:ref(sel[0]),b:ref(sel[1])};}
- else if(sel.length===2&&sel.every(e=>e.t==='seg')){if(S.o[sel[0].o].ax!==S.o[sel[1].o].ax)return {err:'Los elementos están en planos distintos.'};d={kind:'angle',sa:{o:sel[0].o,s:sel[0].s},sb:{o:sel[1].o,s:sel[1].s}};}
+ else if(sel.length===2&&sel.every(isPt)){if(!dimPlaneOk(S,sel))return {err:'Los elementos están en planos distintos.'};d={kind:'linear',a:ref(sel[0]),b:ref(sel[1])};}
+ else if(sel.length===2&&sel.every(e=>e.t==='seg')){if(!dimPlaneOk(S,sel))return {err:'Los elementos están en planos distintos.'};d={kind:'angle',sa:{o:sel[0].o,s:sel[0].s},sb:{o:sel[1].o,s:sel[1].s}};}
  else return null;
  d.id='d-'+Date.now().toString(36)+(++sketchEntitySequence).toString(36);
  if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v,len=Math.hypot(dx,dy);if(len<1e-6)return {err:'Distancia cero: no se puede acotar.'};const q={u:L.u-(A.u+B.u)/2,v:L.v-(A.v+B.v)/2},ql=Math.hypot(q.u,q.v);d.mode=ql<1e-9||Math.abs(q.u*-dy/len+q.v*dx/len)/ql>.9?'aligned':Math.abs(q.v)>=Math.abs(q.u)?'horizontal':'vertical';if((d.mode==='horizontal'&&Math.abs(dx)<1e-6)||(d.mode==='vertical'&&Math.abs(dy)<1e-6))d.mode='aligned';d.off=dimOff(d,A,B,L);d.sign=(d.mode==='vertical'?dy:dx)>=0?1:-1;}
@@ -1079,9 +1106,9 @@ function dimHit(x,y){if(!camera||!drawnObjects.length)return null;camera.updateM
  drawnObjects.forEach(obj=>{if(obj.visible===false)return;const m=sketchMetaForObject(obj),pts=obj.userData.controlPoints||[];if(!m||pts.length<2)return;const sp=pts.map(scr);
   if(m.type==='circle'||m.type==='arc'){const c=m.parameters&&Array.isArray(m.parameters.center)?scr(new THREE.Vector3(...m.parameters.center)):{x:sp.reduce((a,p)=>a+p.x,0)/sp.length,y:sp.reduce((a,p)=>a+p.y,0)/sp.length},n=m.type==='arc'?sp.length-1:sp.length;tryIt({t:'ctr',o:m.id},Math.hypot(px-c.x,py-c.y)-6,12);let dm=1e9;for(let i=0;i<n;i++)dm=Math.min(dm,segD(sp[i],sp[(i+1)%sp.length]));tryIt({t:'circ',o:m.id},dm,14);return;}
   if(!['polyline','rect','line','polygon'].includes(m.type))return;
-  sp.forEach((p,i)=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-p.x,py-p.y)-6,12));const n=obj.userData.closed?sp.length:sp.length-1;for(let i=0;i<n;i++)tryIt({t:'seg',o:m.id,s:i},segD(sp[i],sp[(i+1)%sp.length]),14);});return best;}
+  sp.forEach((p,i)=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-p.x,py-p.y)-6,12));const n=obj.userData.closed?sp.length:sp.length-1;for(let i=0;i<n;i++)tryIt({t:'seg',o:m.id,s:i},segD(sp[i],sp[(i+1)%sp.length]),14);});{const o3=scr(new THREE.Vector3(0,0,0));tryIt({t:'pt',o:'__origin',p:0},Math.hypot(px-o3.x,py-o3.y)-6,12);}return best;}
 function dimPlanePoint(x,y,ax){const r=renderer.domElement.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);raycaster.setFromCamera(ndc,camera);const p=new THREE.Vector3();if(!raycaster.ray.intersectPlane(new THREE.Plane(ax.normal.clone(),0),p))return null;return {u:p.dot(ax.u),v:p.dot(ax.v)};}
-function dimDraftAt(x,y){if(!dimSel.length)return null;const {S}=dsBuild(),o=S.o[dimSel[0].o];if(!o)return null;const L=dimPlanePoint(x,y,o.ax);return L?{S,L,d:dimMake(S,dimSel,L),ax:o.ax}:null;}
+function dimDraftAt(x,y){if(!dimSel.length)return null;const {S}=dsBuild();if(!dimSel.every(e=>S.o[e.o]))return null;const ent=dimSel.map(e=>S.o[e.o]).find(o=>o.ax),ax=ent?ent.ax:dimFallbackAx(),L=dimPlanePoint(x,y,ax);return L?{S,L,d:dimMake(S,dimSel,L),ax}:null;}
 function dimPreview(x,y){const r=dimDraftAt(x,y);dimDraft=r&&r.d&&!r.d.err?r.d:null;drawDimHi();if(dimDraft)updateMeasureAt(dimText(dimDraft),'Toca para colocar',dimTo3(r.ax,r.L.u,r.L.v,.08));else hideMeasure();}
 function dimAdd(hit){const same=(a,b)=>a.t===b.t&&a.o===b.o&&a.p===b.p&&a.s===b.s,i=dimSel.findIndex(e=>same(e,hit));if(i>=0)dimSel.splice(i,1);else dimSel=dimSel.length>=2?[hit]:dimSel.concat(hit);
  const pl=e=>e.t==='pt'||e.t==='ctr';if(dimSel.length===2&&!(dimSel.every(pl)||dimSel.every(e=>e.t==='seg'))){dimSel=[hit];dimDraft=null;hideMeasure();drawDimHi();dimHint('Esa combinación no admite cota. Se tomó solo el último elemento.');return;}dimDraft=null;hideMeasure();drawDimHi();dimHintAuto();}
@@ -2485,7 +2512,7 @@ function setSelectedObject(obj,additive=false){
  selectedObject=selectedObjects[selectedObjects.length-1]||null;
  for(const item of previous){if(item&&item.material&&item.userData.selectionOriginalColor!==undefined){item.material.color.setHex(item.userData.selectionOriginalColor);item.material.needsUpdate=true;}}
  for(const item of selectedObjects){if(item&&item.material&&item.material.color){if(item.userData.selectionOriginalColor===undefined)item.userData.selectionOriginalColor=item.material.color.getHex();item.material.color.setHex(0x39bfff);item.material.needsUpdate=true;}}
- refreshWorkspacePanels();
+ updateSketchStatus();refreshWorkspacePanels();
 }
 function disposePreview(obj){if(!obj)return;if(obj.geometry)obj.geometry.dispose();if(obj.material){if(Array.isArray(obj.material))obj.material.forEach(m=>m.dispose());else obj.material.dispose();}}
 function fmt(n){return (Math.round(n*10)/10).toFixed(1);}
@@ -2657,8 +2684,8 @@ function loadViewportProject(id,resetHistory=true){if(!scene)return;if(touchStar
 function captureDrawingState(){return {schema:SKETCH_SCHEMA_VERSION,objects:drawnObjects.map(serializeSketchObject),sketches:sketchLayers.map(layer=>({...layer})),activeSketchId,sketchMode,sketchPlane,activeLine:linePoints.map(p=>[p.x,p.y,p.z]),activeArc:arcPoints.map(p=>[p.x,p.y,p.z]),dimensions:dimSerialize()};}
 function updateHistoryButtons(){const undo=document.getElementById('undoButton'),redo=document.getElementById('redoButton');if(undo)undo.disabled=drawingHistoryIndex<=0;if(redo)redo.disabled=drawingHistoryIndex<0||drawingHistoryIndex>=drawingHistory.length-1;}
 function resetDrawingHistory(){drawingHistory=[];drawingHistoryIndex=-1;historyProjectId=activeProjectId;recordDrawingHistory();}
-function commitDrawingHistory(){if(!activeProjectId)return;if(historyProjectId!==activeProjectId){resetDrawingHistory();return;}const state=captureDrawingState(),serialized=JSON.stringify(state);if(drawingHistoryIndex>0&&JSON.stringify(drawingHistory[drawingHistoryIndex-1])===serialized){drawingHistory.splice(drawingHistoryIndex,1);drawingHistoryIndex--;}else if(drawingHistoryIndex>=0){drawingHistory[drawingHistoryIndex]=state;}else{recordDrawingHistory();return;}updateHistoryButtons();}
-function recordDrawingHistory(){if(restoringHistory||!activeProjectId)return;if(historyProjectId!==activeProjectId){drawingHistory=[];drawingHistoryIndex=-1;historyProjectId=activeProjectId;}const state=captureDrawingState(),serialized=JSON.stringify(state);if(drawingHistoryIndex>=0&&JSON.stringify(drawingHistory[drawingHistoryIndex])===serialized){updateHistoryButtons();return;}drawingHistory=drawingHistory.slice(0,drawingHistoryIndex+1);drawingHistory.push(state);drawingHistoryIndex=drawingHistory.length-1;updateHistoryButtons();}
+function commitDrawingHistory(){if(!activeProjectId)return;updateSketchStatus();if(historyProjectId!==activeProjectId){resetDrawingHistory();return;}const state=captureDrawingState(),serialized=JSON.stringify(state);if(drawingHistoryIndex>0&&JSON.stringify(drawingHistory[drawingHistoryIndex-1])===serialized){drawingHistory.splice(drawingHistoryIndex,1);drawingHistoryIndex--;}else if(drawingHistoryIndex>=0){drawingHistory[drawingHistoryIndex]=state;}else{recordDrawingHistory();return;}updateHistoryButtons();}
+function recordDrawingHistory(){if(restoringHistory||!activeProjectId)return;updateSketchStatus();if(historyProjectId!==activeProjectId){drawingHistory=[];drawingHistoryIndex=-1;historyProjectId=activeProjectId;}const state=captureDrawingState(),serialized=JSON.stringify(state);if(drawingHistoryIndex>=0&&JSON.stringify(drawingHistory[drawingHistoryIndex])===serialized){updateHistoryButtons();return;}drawingHistory=drawingHistory.slice(0,drawingHistoryIndex+1);drawingHistory.push(state);drawingHistoryIndex=drawingHistory.length-1;updateHistoryButtons();}
 function applyDrawingHistory(index){if(index<0||index>=drawingHistory.length||!activeProjectId)return;restoringHistory=true;drawingHistoryIndex=index;window.nocturneProjectData.set(activeProjectId,JSON.parse(JSON.stringify(drawingHistory[index])));loadViewportProject(activeProjectId,false);restoringHistory=false;updateHistoryButtons();}
 function undoDrawing(){if(drawingHistoryIndex>0)applyDrawingHistory(drawingHistoryIndex-1);}
 function redoDrawing(){if(drawingHistoryIndex<drawingHistory.length-1)applyDrawingHistory(drawingHistoryIndex+1);}
