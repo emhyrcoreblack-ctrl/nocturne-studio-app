@@ -67,7 +67,7 @@ jobs:
           Path("/tmp/nocturne-entry.mjs").write_text(module_source, encoding="utf-8")
 
           imports = re.findall(
-              r"""(?:from\\s*|import\\s*)['"]((?:\\./|\\../)[^'"]+)['"]""",
+              r"""(?:from\s*|import\s*)['"]((?:\./|\../)[^'"]+)['"]""",
               module_source
           )
           for imported in imports:
