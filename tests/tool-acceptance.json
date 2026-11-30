@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "application": "NOCTURNE STUDIO",
-  "branch": "fix/touch-aim-cursor",
+  "branch": "fix/dimension-complete-tool",
   "policy": "No tool is approved by source inspection alone. Approval requires automated checks plus recorded browser and device validation for interaction-dependent behavior.",
   "globalAcceptance": [
     "Geometry and dimensions match the intended construction within documented tolerances.",
@@ -320,6 +320,25 @@
         "Comprobar que no extiende en dirección contraria ni hasta un objeto fuera del plano.",
         "Probar ausencia de intersección, intersecciones múltiples y extremos coincidentes.",
         "Comprobar undo/redo, persistencia y uso táctil."
+      ]
+    },
+    {
+      "id": "dimension",
+      "buttonId": "linearDimensionTool",
+      "label": "Cota",
+      "status": "not_verified",
+      "automatedCoverage": [
+        "Modelos lineal/angular/radio/diámetro; selección de puntos/segmentos/círculos/arcos; persistencia e historial; expresiones con unidades."
+      ],
+      "manualScenarios": [
+        "Activar y desactivar Cota repetidamente desde la barra y la paleta.",
+        "Acotar segmentos horizontales, verticales y diagonales sin líneas auxiliares excesivas.",
+        "Colocar varias cotas consecutivas sin abandonar la herramienta.",
+        "Acotar radio y diámetro de círculos y radio de arcos.",
+        "Editar una cota con calculadora y comprobar que la geometría se actualiza sin deformaciones no relacionadas.",
+        "Arrastrar etiquetas y comprobar que las cotas siguen visibles al cambiar la vista.",
+        "Guardar, cerrar y reabrir el proyecto; comprobar que cotas y valores se conservan.",
+        "Repetir selección y edición con ratón y pantalla táctil Android."
       ]
     }
   ]

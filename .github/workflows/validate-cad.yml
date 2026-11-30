@@ -1,10 +1,12 @@
-name: Validate NOCTURNE STUDIO CAD sources
+name: Validate NOCTURNE STUDIO CAD
 
 on:
-  pull_request:
-    branches: [main, fix/touch-aim-cursor]
   push:
-    branches: [feat/full-sketch-toolset]
+    branches:
+      - fix/dimension-complete-tool
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -14,13 +16,24 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Extract and validate application modules
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate application entry point and local modules
         run: |
           python3 - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
+          import re
+
+          entry = Path("Index.html")
+          if not entry.is_file():
+              raise SystemExit("Missing application entry point: Index.html")
 
           class ModuleExtractor(HTMLParser):
               def __init__(self):
@@ -43,17 +56,33 @@ jobs:
                       self.scripts.append("".join(self.current))
                       self.capture = False
 
-          for source in ("index.html", "studio-3d.html"):
-              parser = ModuleExtractor()
-              parser.feed(Path(source).read_text(encoding="utf-8"))
-              if len(parser.scripts) != 1:
-                  raise SystemExit(
-                      f"{source}: expected one module script, found {len(parser.scripts)}"
-                  )
-              Path(f"/tmp/{Path(source).stem}.mjs").write_text(
-                  parser.scripts[0], encoding="utf-8"
+          parser = ModuleExtractor()
+          parser.feed(entry.read_text(encoding="utf-8"))
+          if len(parser.scripts) != 1:
+              raise SystemExit(
+                  f"Index.html: expected exactly one module script, found {len(parser.scripts)}"
               )
+
+          module_source = parser.scripts[0]
+          Path("/tmp/nocturne-entry.mjs").write_text(module_source, encoding="utf-8")
+
+          imports = re.findall(
+              r"""(?:from\s*|import\s*)['"]((?:\./|\../)[^'"]+)['"]""",
+              module_source
+          )
+          for imported in imports:
+              target = (entry.parent / imported).resolve()
+              if not target.is_file():
+                  raise SystemExit(f"Missing local module: {imported}")
+
+          print(f"Validated {len(imports)} local module imports.")
           PY
-          node --check /tmp/index.mjs
-          node --check /tmp/studio-3d.mjs
-          node --test tests/*.test.mjs
+
+          node --check /tmp/nocturne-entry.mjs
+          for module in cad-geometry.mjs parametric-sketch.mjs dimension-expression.mjs; do
+            test -f "$module"
+            node --check "$module"
+          done
+
+      - name: Run CAD automated tests
+        run: node --test tests/*.test.mjs
