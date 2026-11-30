@@ -142,3 +142,21 @@ Antes de programar:
 7. Añade al repositorio cada hallazgo nuevo con fuente, método, fecha, nivel de confianza y evidencia reproducible.
 
 Objetivo: construir un CAD paramétrico propio, robusto y táctil, tomando como referencia funcional lo aprendido de Onshape, sin copiar su código ni sus activos propietarios.
+
+---
+
+## 10. Addendum de continuidad — 2026-11-30
+
+La información de las secciones anteriores conserva el estado histórico documentado el 26 de noviembre; no debe interpretarse como una auditoría actual del código.
+
+- Repositorio de trabajo confirmado: `emhyrcoreblack-ctrl/nocturne-studio-app`.
+- Rama de desarrollo consolidada: `fix/dimension-complete-tool`.
+- Entrada de la rama: `Index.html`, que contiene el portal de proyectos y el espacio CAD.
+- Dependencias locales requeridas: `cad-geometry.mjs`, `parametric-sketch.mjs` y `dimension-expression.mjs`.
+- La implementación actual contiene rutas de croquis 2D, restricciones y cotas lineales, radio, diámetro y ángulo por selección de dos segmentos.
+- La matriz y la suite automatizada siguen marcando las herramientas como no verificadas hasta completar pruebas manuales en escritorio y Android.
+- La validación continua de esta rama está en `.github/workflows/validate-cad.yml`; no confundirla con el despliegue GitHub Pages de `main`.
+- Última ejecución registrada durante la consolidación: 67 pruebas aprobadas y 0 fallidas. Este resultado no certifica interacción real en navegador/dispositivo.
+- `main` no se modificó en esta consolidación. La auditoría actual `CAD_TOOL_AUDIT.md` registra la incidencia de los módulos ausentes en esa rama y el plan de integración controlada.
+
+Continuar desde la rama de desarrollo indicada y leer `CAD_TOOL_AUDIT.md` y `tests/TOOL_ACCEPTANCE_MATRIX.md` antes de cambiar herramientas o eliminar código. No sobrescribir `main` ni borrar módulos importados sin revisar todas sus dependencias.
