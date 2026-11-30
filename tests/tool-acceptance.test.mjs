@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const matrix = JSON.parse(await readFile(new URL('./tool-acceptance.json', import.meta.url), 'utf8'));
-const app = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const app = await readFile(new URL('../Index.html', import.meta.url), 'utf8');
 
 test('acceptance matrix covers every active CAD tool button', () => {
   const expected = ['select', 'line', 'rect', 'rectCenter', 'circle', 'circle3', 'slot', 'bezier', 'polygon', 'ellipse', 'arc', 'split', 'offset', 'fillet', 'chamfer', 'mirror', 'linearPattern', 'circularPattern', 'trim', 'extend'];
