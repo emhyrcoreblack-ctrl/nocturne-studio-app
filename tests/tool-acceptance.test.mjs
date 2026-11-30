@@ -55,15 +55,14 @@ test('dimension interaction has a complete pointer lifecycle and remains in dime
   assert.match(app, /function startSketchDimension\(\)\{setTool\(activeTool==='dimension'\?'select':'dimension'\);\}/);
 });
 
-test('dimension inference highlights only explicit points and vertices', () => {
-  assert.match(app, /function dimHitAtCursor\\(x,y\\)[\\s\\S]*?return dimHit\\(x,y\\)/);
-  assert.match(app, /function dimHit\\(x,y\\)[\\s\\S]*?tryPoint\\(\\{t:'pt'/);
-  assert.doesNotMatch(app, /tryPoint\\(\\{t:'seg'/);
-  assert.doesNotMatch(app, /tryPoint\\(\\{t:'circ'/);
+test('dimension hover inference highlights only explicit points and vertices', () => {
+  assert.match(app, /function dimHitAtCursor\\(x,y\\)[\\s\\S]*?tryPoint\\(\\{t:'pt'/);
+  assert.doesNotMatch(app.match(/function dimHitAtCursor\\(x,y\\)[\\s\\S]*?return best;/)?.[0] || '', /tryPoint\\(\\{t:'seg'|tryPoint\\(\\{t:'circ'/);
+  assert.match(app, /function dimHit\\(x,y\\)[\\s\\S]*?tryIt\\(\\{t:'seg'/);
   assert.match(app, /function dimResolveCursor\\(x,y,ax\\)[\\s\\S]*?const point=dimTo3/);
   assert.doesNotMatch(app, /const snapped=resolveSnap\\(event,raw\\)/);
   assert.match(app, /dimHover=dimHitAtCursor\\(e\\.clientX,e\\.clientY\\)/);
-  assert.match(app, /dimSel.length===2&&!dimSel.every\\(pl\\)/);
+  assert.match(app, /dn\\.moved\\?null:dimHit\\(e\\.clientX,e\\.clientY\\)/);
   assert.match(app, /function dimDraftAt\\(x,y\\)[\\s\\S]*?dimResolveCursor\\(x,y,ax\\)/);
 });
 
