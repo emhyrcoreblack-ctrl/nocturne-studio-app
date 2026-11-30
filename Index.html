@@ -1080,7 +1080,7 @@ function drawDimHi(){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc
  if(dimDraft){const g=dimGeom(S,dimDraft,sc);if(g){const ax=dimAx(S,dimDraft);dimPush(pos,ax,g.seg,.07);dimPush(pos,ax,g.tri.flatMap(t=>[[t[0],t[1],t[2],t[3]],[t[2],t[3],t[4],t[5]],[t[4],t[5],t[0],t[1]]]),.07);}}dimLines(dimHi,pos);}
 function dimHint(msg){const el=document.getElementById('dimHint');if(!el)return;el.textContent=msg||'';el.style.display=msg?'block':'none';}
 function dimHintAuto(){const k=dimSel.map(e=>e.t);dimHint(activeTool!=='dimension'?'':!k.length?'Toca una línea, un punto, el centro o el borde de un círculo.':k.length===1&&(k[0]==='pt'||k[0]==='ctr')?'Toca otro punto para medir la distancia entre ambos.':k.length===1&&k[0]==='seg'?'Toca un espacio libre para colocar la cota, o toca otra línea para medir el ángulo.':'Toca un espacio libre para colocar la cota.');}
-function dimLeave(){dimSel=[];dimDraft=null;dimDown=null;dimHint('');if(scene&&dimHi)drawDimHi();}
+function dimLeave(){dimSel=[];dimHover=null;dimDraft=null;dimDown=null;dimHint('');if(scene&&dimHi)drawDimHi();}
 function dimPx(){const h=Math.max(1,host.clientHeight);if(camera.isOrthographicCamera)return (camera.top-camera.bottom)/Math.max(1e-6,camera.zoom)/h;return 2*camera.position.distanceTo(controls.target)*Math.tan(camera.fov*Math.PI/360)/h;}
 const dimFallbackAx=()=>workPlanes[sketchPlane]||workPlanes.XZ;
 function dimAx(S,d){const id=dimRefs(d).find(x=>x!=='__origin')||'__origin',o=S.o[id];return (o&&o.ax)||dimFallbackAx();}
@@ -1126,7 +1126,7 @@ function dimHitAtCursor(x,y){
 }
 function dimDraftAt(x,y){if(!dimSel.length)return null;const {S}=dsBuild();if(!dimSel.every(e=>S.o[e.o]))return null;const ent=dimSel.map(e=>S.o[e.o]).find(o=>o.ax),ax=ent?ent.ax:dimFallbackAx(),L=dimResolveCursor(x,y,ax);return L?{S,L,d:dimMake(S,dimSel,L),ax}:null;}
 function dimPreview(x,y){const r=dimDraftAt(x,y);dimDraft=r&&r.d&&!r.d.err?r.d:null;drawDimHi();if(dimDraft)updateMeasureAt(dimText(dimDraft),'Toca para colocar',dimTo3(r.ax,r.L.u,r.L.v,.08));else hideMeasure();}
-function dimAdd(hit){const same=(a,b)=>a.t===b.t&&a.o===b.o&&a.p===b.p&&a.s===b.s,i=dimSel.findIndex(e=>same(e,hit));if(i>=0)dimSel.splice(i,1);else dimSel=dimSel.length>=2?[hit]:dimSel.concat(hit);
+function dimAdd(hit){dimHover=null;const same=(a,b)=>a.t===b.t&&a.o===b.o&&a.p===b.p&&a.s===b.s,i=dimSel.findIndex(e=>same(e,hit));if(i>=0)dimSel.splice(i,1);else dimSel=dimSel.length>=2?[hit]:dimSel.concat(hit);
  const pl=e=>e.t==='pt'||e.t==='ctr';if(dimSel.length===2&&!(dimSel.every(pl)||dimSel.every(e=>e.t==='seg'))){dimSel=[hit];dimDraft=null;hideMeasure();drawDimHi();dimHint('Esa combinación no admite cota. Se tomó solo el último elemento.');return;}dimDraft=null;hideMeasure();drawDimHi();dimHintAuto();}
 function dimPlace(x,y){const r=dimDraftAt(x,y);if(!r||!r.d){dimHintAuto();return;}if(r.d.err){dimHint(r.d.err);return;}dimensions.push(r.d);dimSel=[];dimDraft=null;hideMeasure();rebuildDims();drawDimHi();dimHintAuto();dimCommit();openDimEditor(r.d.id);}
 function dimCommit(){saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();}
@@ -1136,10 +1136,6 @@ function dimPointer(type,e){
   if(dimDown&&Math.hypot(e.clientX-dimDown.x,e.clientY-dimDown.y)>8)dimDown.moved=true;
   if(e.pointerType!=='touch'||(dimDown&&dimDown.moved)){
    const ax=dimSel.length?(dsBuild().S.o[dimSel[0].o]?.ax||dimFallbackAx()):dimFallbackAx();
-   const snap=dimResolveCursor(e.clientX,e.clientY,ax);
-   const r=renderer.domElement.getBoundingClientRect(),p=snap&&snap.point.clone().project(camera);
-   const sx=p&&Number.isFinite(p.x)&&p.z>=-1&&p.z<=1?r.left+(p.x+1)*r.width/2:e.clientX;
-   const sy=p&&Number.isFinite(p.y)&&p.z>=-1&&p.z<=1?r.top+(1-p.y)*r.height/2:e.clientY;
    dimHover=dimHitAtCursor(e.clientX,e.clientY);
    if(dimSel.length)dimPreview(e.clientX,e.clientY);else{dimDraft=null;drawDimHi();}
   }
