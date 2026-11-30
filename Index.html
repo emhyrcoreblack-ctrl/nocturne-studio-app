@@ -1122,7 +1122,7 @@ function dimHitAtCursor(x,y){
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.z < -1||p.z > 1)return dimHit(x,y);
  const sx=r.left+(p.x+1)*r.width/2,sy=r.top+(1-p.y)*r.height/2;
  // Solo sustituye el punto de consulta cuando el motor detectó una captura real.
- return snapKind?dimHit(sx,sy):dimHit(x,y);
+ return snapKind==='vertex'||snapKind==='edge'?dimHit(sx,sy):dimHit(x,y);
 }
 function dimDraftAt(x,y){if(!dimSel.length)return null;const {S}=dsBuild();if(!dimSel.every(e=>S.o[e.o]))return null;const ent=dimSel.map(e=>S.o[e.o]).find(o=>o.ax),ax=ent?ent.ax:dimFallbackAx(),L=dimResolveCursor(x,y,ax);return L?{S,L,d:dimMake(S,dimSel,L),ax}:null;}
 function dimPreview(x,y){const r=dimDraftAt(x,y);dimDraft=r&&r.d&&!r.d.err?r.d:null;drawDimHi();if(dimDraft)updateMeasureAt(dimText(dimDraft),'Toca para colocar',dimTo3(r.ax,r.L.u,r.L.v,.08));else hideMeasure();}
