@@ -55,6 +55,17 @@ test('dimension interaction has a complete pointer lifecycle and remains in dime
   assert.match(app, /function startSketchDimension\(\)\{setTool\(activeTool==='dimension'\?'select':'dimension'\);\}/);
 });
 
+test('dimension cursor shares the geometry snap engine and previews inferred targets', () => {
+  assert.match(app, /function dimResolveCursor\\(x,y,ax\\)/);
+  assert.match(app, /const snapped=resolveSnap\\(event,raw\\)\\|\\|raw/);
+  assert.match(app, /function dimHitAtCursor\\(x,y\\)/);
+  assert.match(app, /snapKind==='vertex'\\|\\|snapKind==='edge'/);
+  assert.match(app, /let dimensions=\\[\\],dimSel=\\[\\],dimHover=null/);
+  assert.match(app, /dimHover=dimHitAtCursor\\(e\\.clientX,e\\.clientY\\)/);
+  assert.match(app, /function dimDraftAt\\(x,y\\)[\\s\\S]*?dimResolveCursor\\(x,y,ax\\)/);
+  assert.match(app, /dn\\.moved\\?null:dimHitAtCursor\\(e\\.clientX,e\\.clientY\\)/);
+});
+
 test('dimension annotations render extension lines, arrows and editable labels', () => {
   assert.match(app, /function dimGeom\(S,d,sc\)/);
   assert.match(app, /function dimEnsure\(\)/);
