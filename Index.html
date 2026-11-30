@@ -1135,7 +1135,6 @@ function dimPointer(type,e){
  if(type==='move'){
   if(dimDown&&Math.hypot(e.clientX-dimDown.x,e.clientY-dimDown.y)>8)dimDown.moved=true;
   if(e.pointerType!=='touch'||(dimDown&&dimDown.moved)){
-   const ax=dimSel.length?(dsBuild().S.o[dimSel[0].o]?.ax||dimFallbackAx()):dimFallbackAx();
    dimHover=dimHitAtCursor(e.clientX,e.clientY);
    if(dimSel.length)dimPreview(e.clientX,e.clientY);else{dimDraft=null;drawDimHi();}
   }
