@@ -673,7 +673,8 @@
 
 /* Cotas */
 .dim-label{position:absolute;z-index:6;transform:translate(-50%,-50%);padding:12px 14px;border:0;background:transparent;color:#fff;font:700 16px/1.2 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:grab;touch-action:none;text-shadow:0 0 3px #0b111a,0 0 3px #0b111a,0 0 6px #0b111a;-webkit-tap-highlight-color:transparent;user-select:none}
-.dim-label:active{cursor:grabbing}.dim-label.driven{color:#aab4c2;font-weight:600}
+.dim-label:active{cursor:grabbing}
+.dim-label.ref{color:#a9bbd0;font-weight:600}
 #dimHint{display:none;position:absolute;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:8px 12px;border:1px solid #3a536f;border-radius:9px;background:#111d2bee;color:#cbd8e7;font-size:12px;text-align:center;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -818,13 +819,13 @@ import { ParametricSketch } from './parametric-sketch.mjs';
 import { requestNumber } from './dimension-input.mjs';
 let renderer,scene,camera,controls,observer,raf=0,started=false,THREE;
 const host=document.getElementById('viewport'),errorBox=document.getElementById('sceneError'),errorText=document.getElementById('sceneErrorText'),cube=document.getElementById('orientationCube');
-let gridObject,axesObject,axisLabelEls=[],originMarkerEl=null,coordinatePanel=null,coordinateReadout=null,coordinateInputs=[],coordinateEntryPending=null,coordinatePlaneButtons=[],axisLockButtons=[],activeAxisLock=null,defaultCameraPosition,measureAnchor=null,measureValue='',measureHint='',activeProjectId=null;
+let gridObject,axesObject,axisLabelEls=[],originMarkerEl=null,coordinateReadout=null,coordinateInputs=[],coordinateEntryPending=null,coordinatePlaneButtons=[],axisLockButtons=[],activeAxisLock=null,defaultCameraPosition,measureAnchor=null,measureValue='',measureHint='',activeProjectId=null;
 let activeTool='select',lastDrawingTool=null,sketchMode=false,sketchPlane='XZ',drawStart=null,previewObject=null,drawnObjects=[],raycaster,groundPlane,ndc,linePoints=[],lineObject=null,selectedObject=null,selectedObjects=[],selectionPointerDown=null,arcPoints=[],patternEditState=null;
 let workPlanes=null,activePlane='VIEW',snapMarkerEl=null,edgeHighlightEl=null,levelHintEl=null,angleHintEl=null,lineGuideEl=null,snapKind=null,snapEdgeObject=null,snapVertexObject=null,inferenceGuideObjects=[],inferenceOverlay=null,inferenceOverlayLines=[];
 const activeTouchPointers=new Set();const selectionTouchPointers=new Set();let selectionTouchMulti=false;const cameraRollPointers=new Map();let cameraRollLastAngle=null;let pinchGesture=false,touchStartTimer=null,touchPendingEvent=null,touchLineGuideActive=false,lineDragStart=null,lineDragPointerId=null,lineDragMoved=false,lineGestureCreatedAnchor=false,shapeTouchDragPointerId=null;
 // En tacto se compensa la oclusión del dedo: el punto CAD sigue el cursor elevado, no la yema.
 let drawingHistory=[],drawingHistoryIndex=-1,historyProjectId=null,restoringHistory=false;
-let sketchEntitySequence=0,sketchLayerSequence=0,sketchLayers=[],activeSketchId=null,pendingDimensionType=null,activeDimensionType='auto',activeDimensionLabel=null,dimensionToolChosen=false,dimensionOverlay=null;
+let sketchEntitySequence=0,sketchLayerSequence=0,sketchLayers=[],activeSketchId=null;
 const SKETCH_SCHEMA_VERSION=1;
 function createSketchDefinition(type,points,planeName=activePlane,parameters={}){
  const plane=workPlanes&&workPlanes[planeName]?planeName:(workPlanes&&workPlanes[activePlane]?activePlane:'XZ');
@@ -917,15 +918,15 @@ function applyConcentricConstraint(){
   meta.constraints.push({id:relationId,type:'concentric',targetObjectId:targetId,enabled:true});
  };
  updateCircle(a,ma,modelA,circleA,mb.id);updateCircle(b,mb,modelA,circleB,ma.id);
- saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();setSketchConstraintHint('Relación concéntrica aplicada a los dos círculos.');
+ saveAndRecord();refreshWorkspacePanels();setSketchConstraintHint('Relación concéntrica aplicada a los dos círculos.');
 }
 function applySketchConstraint(type){
  if(type==='concentric'){applyConcentricConstraint();return;}
  const obj=selectedObject;if(!obj)return;
  const meta=sketchMetaForObject(obj),n=(obj.userData.controlPoints||[]).length;
  if(meta.fixed&&type!=='unlock'){setSketchConstraintHint('La geometría está fijada. Desbloquéala antes de modificarla.');return;}
- if(type==='unlock'){meta.fixed=false;saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();setSketchConstraintHint('Geometría desbloqueada.');return;}
- if(type==='fixed'){meta.fixed=true;saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();setSketchConstraintHint('Geometría fijada.');return;}
+ if(type==='unlock'){meta.fixed=false;saveAndRecord();refreshWorkspacePanels();setSketchConstraintHint('Geometría desbloqueada.');return;}
+ if(type==='fixed'){meta.fixed=true;saveAndRecord();refreshWorkspacePanels();setSketchConstraintHint('Geometría fijada.');return;}
  let c=null;
  if(type==='horizontal'||type==='vertical'){if(n<2)return;c={type,a:0};}
  else if(type==='equal'){if(!['polyline','rect'].includes(meta.type)||n<3){setSketchConstraintHint('Selecciona una polilínea o rectángulo con al menos dos segmentos.');return;}c={type,a:0,b:1};}
@@ -936,20 +937,12 @@ function applySketchConstraint(type){
  if((type==='horizontal'&&meta.constraints.some(x=>x.enabled!==false&&x.type==='vertical'&&x.a===c.a))||(type==='vertical'&&meta.constraints.some(x=>x.enabled!==false&&x.type==='horizontal'&&x.a===c.a))){setSketchConstraintHint('Conflicto: el mismo segmento no puede ser horizontal y vertical.');return;}
  c.id='c-'+(++sketchEntitySequence).toString(36);c.enabled=true;meta.constraints.push(c);
  const result=solveSketchConstraints(obj);if(!result.ok){meta.constraints.pop();setSketchConstraintHint(result.reason);return;}
- saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();setSketchConstraintHint('Restricción aplicada: '+({horizontal:'horizontal al primer segmento',vertical:'vertical al primer segmento',parallel:'paralela entre los dos primeros segmentos',perpendicular:'perpendicular entre los dos primeros segmentos',equal:'igual longitud entre los dos primeros segmentos',coincident:'coincidencia de extremos'}[type])+'.');
+ saveAndRecord();refreshWorkspacePanels();setSketchConstraintHint('Restricción aplicada: '+({horizontal:'horizontal al primer segmento',vertical:'vertical al primer segmento',parallel:'paralela entre los dos primeros segmentos',perpendicular:'perpendicular entre los dos primeros segmentos',equal:'igual longitud entre los dos primeros segmentos',coincident:'coincidencia de extremos'}[type])+'.');
 }
 function updateDimensionToolIndicator(){
  const activeToggle=document.getElementById('activeToolToggle');if(!activeToggle)return;
  const labels={dimension:'Cota',select:'Seleccionar',line:'Línea',rect:'Rectángulo',rectCenter:'Rectángulo centro',circle:'Círculo',circle3:'Círculo 3 puntos',slot:'Ranura',bezier:'Bézier',polygon:'Polígono',ellipse:'Elipse',arc:'Arco',trim:'Recortar',extend:'Extender',split:'Partir',offset:'Equidistancia',fillet:'Redondeo',chamfer:'Chaflán',mirror:'Simetría',linearPattern:'Patrón lineal',circularPattern:'Patrón circular'};
  const glyphs={dimension:'↔',select:'⌖',line:'／',rect:'□',rectCenter:'▣',circle:'○',circle3:'◉',slot:'▱',bezier:'⌁',polygon:'⬡',ellipse:'⬭',arc:'⌒',trim:'✂',extend:'↗',split:'⑂',offset:'⇔',fillet:'⌒',chamfer:'／',mirror:'⇄',linearPattern:'▦',circularPattern:'⟳'};
- if(pendingDimensionType!==null||activeDimensionLabel||dimensionToolChosen){
-  const label=activeDimensionLabel||(pendingDimensionType!==null?'Cota':'Cota');
-  activeToggle.hidden=false;activeToggle.innerHTML='<span class="active-tool-glyph">↔</span><span class="active-tool-label">'+label+'</span>';
-  activeToggle.title=pendingDimensionType!==null?label+' activa · selecciona geometría · pulsa para cancelar':label+' desactivada · pulsa para activar';
-  activeToggle.setAttribute('aria-label',activeToggle.title);
-  activeToggle.setAttribute('aria-pressed',String(pendingDimensionType!==null));
-  return;
- }
  const shownTool=lastDrawingTool||'select';activeToggle.hidden=!lastDrawingTool;
  activeToggle.innerHTML='<span class="active-tool-glyph">'+(glyphs[shownTool]||'⌖')+'</span><span class="active-tool-label">'+(labels[shownTool]||'Seleccionar')+'</span>';
  activeToggle.title='Herramienta '+(labels[shownTool]||'Seleccionar')+' · '+(activeTool===shownTool?'Desactivar':'Activar');
@@ -982,7 +975,12 @@ function dsMob(S,sr,piv){return sr.some(r=>{const q=dsPos(S,r);return dsW(S,r)&&
 function dsTurn(S,a,b,e,piv){const sa=dsSR(S,a),sb=dsSR(S,b);if(!sa||!sb)return;const ma=dsMob(S,sa,piv),mb=dsMob(S,sb,piv);if(!ma&&!mb)return;const wa=ma&&mb?.5:ma?1:0,wb=1-wa;if(wb)dsRot(S,sb,e*wb,piv);if(wa)dsRot(S,sa,-e*wa,piv);}
 function dsParE(S,c){const sa=dsSR(S,c.a),sb=dsSR(S,c.b);if(!sa||!sb)return null;const P=r=>dsPos(S,r),a0=P(sa[0]),a1=P(sa[1]),b0=P(sb[0]),b1=P(sb[1]),ax=a1.u-a0.u,ay=a1.v-a0.v,bx=b1.u-b0.u,by=b1.v-b0.v;if(Math.hypot(ax,ay)<1e-9||Math.hypot(bx,by)<1e-9)return null;return dsFold(Math.atan2(bx*ay-by*ax,bx*ax+by*ay)-(c.k==='perp'?Math.PI/2:0));}
 function dsAng(S,a,b,f1,f2){const sa=dsSR(S,a),sb=dsSR(S,b);if(!sa||!sb)return null;const ray=(sr,f)=>{const A=dsPos(S,sr[0]),B=dsPos(S,sr[1]),k=f?-1:1;return {u:k*(B.u-A.u),v:k*(B.v-A.v)};},r1=ray(sa,f1),r2=ray(sb,f2),cr=r1.u*r2.v-r1.v*r2.u;return {r1,r2,th:Math.atan2(Math.abs(cr),r1.u*r2.u+r1.v*r2.v),s:cr<0?-1:1};}
+const dsMid=(S,sr)=>{const A=dsPos(S,sr[0]),B=dsPos(S,sr[1]);return {u:(A.u+B.u)/2,v:(A.v+B.v)/2};};
+function dsLineD(S,sr,pt){const A=dsPos(S,sr[0]),B=dsPos(S,sr[1]),dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy);return l<1e-9?null:{nx:-dy/l,ny:dx/l,d:((pt.u-A.u)*-dy+(pt.v-A.v)*dx)/l};}
+function dsAng3(S,v,a,b){const V=dsPos(S,v),A=dsPos(S,a),B=dsPos(S,b),r1={u:A.u-V.u,v:A.v-V.v},r2={u:B.u-V.u,v:B.v-V.v};if(Math.hypot(r1.u,r1.v)<1e-9||Math.hypot(r2.u,r2.v)<1e-9)return null;const cr=r1.u*r2.v-r1.v*r2.u;return {r1,r2,th:Math.atan2(Math.abs(cr),r1.u*r2.u+r1.v*r2.v),s:cr<0?-1:1};}
 function dsRad(S,c){const o=S.o[c.o],C=dsPos(S,{o:c.o,p:'c'});return {o,C,r:o.type==='arc'&&o.cen?(Math.hypot(o.uv[0].u-C.u,o.uv[0].v-C.v)+Math.hypot(o.uv[o.uv.length-1].u-C.u,o.uv[o.uv.length-1].v-C.v))/2:Math.hypot(o.uv[0].u-C.u,o.uv[0].v-C.v)};}
+// Longitud de arco: radio × barrido angular (el sentido lo da el punto intermedio muestreado).
+function dsArcSpan(S,id){const o=S.o[id],C=dsPos(S,{o:id,p:'c'}),n=o.uv.length,a=q=>Math.atan2(q.v-C.v,q.u-C.u),w=x=>Math.atan2(Math.sin(x),Math.cos(x)),a0=a(o.uv[0]),am=a(o.uv[Math.floor(n/2)]),a1=a(o.uv[n-1]),sg=w(am-a0)>=0?1:-1;let th=((a1-a0)*sg)%(Math.PI*2);if(th<0)th+=Math.PI*2;return {C,sg,th,a0,r:dsRad(S,{o:id}).r};}
 function dsResampleArc(o){const n=o.uv.length,C=o.cen;o.r=(Math.hypot(o.uv[0].u-C.u,o.uv[0].v-C.v)+Math.hypot(o.uv[n-1].u-C.u,o.uv[n-1].v-C.v))/2;const a0=Math.atan2(o.uv[0].v-C.v,o.uv[0].u-C.u),a1=Math.atan2(o.uv[n-1].v-C.v,o.uv[n-1].u-C.u),d=a1-a0,T=2*Math.PI,s0=(o.sw||1)<0?-1:1;let sw=s0*((((s0*d)%T)+T)%T);if(Math.abs(sw)<1e-9)sw=s0*T;for(let i=0;i<n;i++){const a=a0+sw*i/(n-1);o.uv[i].u=C.u+o.r*Math.cos(a);o.uv[i].v=C.v+o.r*Math.sin(a);}o.sw=sw;}
 function dsStep(S,c){const P=r=>dsPos(S,r);
  if(c.k==='h'||c.k==='v'){const sr=dsSR(S,c);if(!sr)return;const A=P(sr[0]),B=P(sr[1]);dsPair(S,sr[0],sr[1],c.k==='v'?-(B.u-A.u):0,c.k==='h'?-(B.v-A.v):0);}
@@ -990,6 +988,10 @@ function dsStep(S,c){const P=r=>dsPos(S,r);
  else if(c.k==='par'||c.k==='perp'){const e=dsParE(S,c);if(e!==null)dsTurn(S,c.a,c.b,e,dsShared(S,c.a,c.b));}
  else if(c.k==='eq'){const sa=dsSR(S,c.a),sb=dsSR(S,c.b);if(!sa||!sb)return;const A0=P(sa[0]),A1=P(sa[1]),B0=P(sb[0]),B1=P(sb[1]),la=Math.hypot(A1.u-A0.u,A1.v-A0.v),lb=Math.hypot(B1.u-B0.u,B1.v-B0.v),m=(la+lb)/2;if(la>1e-9)dsPair(S,sa[0],sa[1],(A1.u-A0.u)/la*(m-la),(A1.v-A0.v)/la*(m-la));if(lb>1e-9)dsPair(S,sb[0],sb[1],(B1.u-B0.u)/lb*(m-lb),(B1.v-B0.v)/lb*(m-lb));}
  else if(c.k==='dist'){const A=P(c.ra),B=P(c.rb),dx=B.u-A.u,dy=B.v-A.v;if(c.mode==='horizontal')dsPair(S,c.ra,c.rb,c.sign*c.value-dx,0);else if(c.mode==='vertical')dsPair(S,c.ra,c.rb,0,c.sign*c.value-dy);else{const L=Math.hypot(dx,dy),ux=L>1e-9?dx/L:1,uy=L>1e-9?dy/L:0;dsPair(S,c.ra,c.rb,ux*(c.value-L),uy*(c.value-L));}}
+ else if(c.k==='alen'){const g=dsArcSpan(S,c.o),o=S.o[c.o],n=o.uv.length;if(g.r<1e-9)return;const dth=c.value/g.r-g.th,wS=dsW(S,{o:c.o,p:0}),wE=dsW(S,{o:c.o,p:n-1}),t=wS+wE;if(!t||Math.abs(dth)<1e-12)return;const rot=(i,ang)=>{const q=o.uv[i],x=q.u-g.C.u,y=q.v-g.C.v,cs=Math.cos(ang),sn=Math.sin(ang);dsMove(S,{o:c.o,p:i},g.C.u+x*cs-y*sn-q.u,g.C.v+x*sn+y*cs-q.v);};rot(n-1,g.sg*dth*wE/t);rot(0,-g.sg*dth*wS/t);}
+ else if(c.k==='pl'){const sr=dsSR(S,c.s);if(!sr)return;const q=dsLineD(S,sr,P(c.p));if(!q)return;const e=c.sign*c.value-q.d,wp=dsW(S,c.p),wl=(dsW(S,sr[0])&&dsW(S,sr[1]))?1:0,T=wp+wl;if(!T)return;dsMove(S,c.p,q.nx*e*wp/T,q.ny*e*wp/T);if(wl)sr.forEach(r=>dsMove(S,r,-q.nx*e*wl/T,-q.ny*e*wl/T));}
+ else if(c.k==='ll'){const sa=dsSR(S,c.sa),sb=dsSR(S,c.sb);if(!sa||!sb)return;const q=dsLineD(S,sa,dsMid(S,sb));if(!q)return;const e=c.sign*c.value-q.d,wb=(dsW(S,sb[0])&&dsW(S,sb[1]))?1:0,wa=(dsW(S,sa[0])&&dsW(S,sa[1]))?1:0,T=wa+wb;if(!T)return;sb.forEach(r=>dsMove(S,r,q.nx*e*wb/T,q.ny*e*wb/T));sa.forEach(r=>dsMove(S,r,-q.nx*e*wa/T,-q.ny*e*wa/T));}
+ else if(c.k==='ang3'){const g=dsAng3(S,c.v,c.a,c.b);if(!g)return;const e=g.s*(c.value*Math.PI/180-g.th),ma=dsW(S,c.a),mb=dsW(S,c.b);if(!ma&&!mb)return;const fa=ma&&mb?.5:ma?1:0,fb=1-fa,V=P(c.v),rot=(r,ang)=>{const Q=P(r),x=Q.u-V.u,y=Q.v-V.v,cs=Math.cos(ang),sn=Math.sin(ang);dsMove(S,r,V.u+x*cs-y*sn-Q.u,V.v+x*sn+y*cs-Q.v);};if(fb)rot(c.b,e*fb);if(fa)rot(c.a,-e*fa);}
  else if(c.k==='arcEq'){const o=S.o[c.o],n=o.uv.length,C={o:c.o,p:'c'},E={o:c.o,p:n-1},S0={o:c.o,p:0},A=P(C),B=P(S0),D=P(E),l0=Math.hypot(B.u-A.u,B.v-A.v),l1=Math.hypot(D.u-A.u,D.v-A.v),m=(l0+l1)/2;if(l0>1e-9)dsPair(S,C,S0,(B.u-A.u)/l0*(m-l0),(B.v-A.v)/l0*(m-l0));if(l1>1e-9)dsPair(S,C,E,(D.u-A.u)/l1*(m-l1),(D.v-A.v)/l1*(m-l1));}
  else if(c.k==='rad'){const {o,C,r}=dsRad(S,c);if(o.type==='arc'&&o.cen){[0,o.uv.length-1].forEach(i=>{const R={o:c.o,p:i},Cc={o:c.o,p:'c'},A=P(Cc),B=P(R),l=Math.hypot(B.u-A.u,B.v-A.v),ux=l>1e-9?(B.u-A.u)/l:1,uy=l>1e-9?(B.v-A.v)/l:0;dsPair(S,Cc,R,ux*(c.value-l),uy*(c.value-l));});return;}if(o.fixed||r<1e-9)return;const k=c.value/r;o.uv.forEach(p=>{p.u=C.u+(p.u-C.u)*k;p.v=C.v+(p.v-C.v)*k;});}
  else if(c.k==='ang'){const g=dsAng(S,c.a,c.b,c.f1,c.f2);if(g)dsTurn(S,c.a,c.b,g.s*(c.value*Math.PI/180-g.th),dsShared(S,c.a,c.b));}}
@@ -999,32 +1001,47 @@ function dsErr(S,c){const P=r=>dsPos(S,r);
  if(c.k==='par'||c.k==='perp'){const e=dsParE(S,c);return e===null?0:Math.abs(e);}
  if(c.k==='dist'){const A=P(c.ra),B=P(c.rb),dx=B.u-A.u,dy=B.v-A.v;return Math.abs((c.mode==='horizontal'?dx:c.mode==='vertical'?dy:Math.hypot(dx,dy))-(c.mode==='aligned'?c.value:c.sign*c.value));}
  if(c.k==='eq'){const sa=dsSR(S,c.a),sb=dsSR(S,c.b);if(!sa||!sb)return 0;const A0=P(sa[0]),A1=P(sa[1]),B0=P(sb[0]),B1=P(sb[1]);return Math.abs(Math.hypot(A1.u-A0.u,A1.v-A0.v)-Math.hypot(B1.u-B0.u,B1.v-B0.v));}
+ if(c.k==='alen'){const g=dsArcSpan(S,c.o);return Math.abs(g.r*g.th-c.value);}
+ if(c.k==='pl'){const sr=dsSR(S,c.s);if(!sr)return 0;const q=dsLineD(S,sr,P(c.p));return q?Math.abs(q.d-c.sign*c.value):0;}
+ if(c.k==='ll'){const sa=dsSR(S,c.sa),sb=dsSR(S,c.sb);if(!sa||!sb)return 0;const q=dsLineD(S,sa,dsMid(S,sb));return q?Math.abs(q.d-c.sign*c.value):0;}
+ if(c.k==='ang3'){const g=dsAng3(S,c.v,c.a,c.b);return g?Math.abs(g.th-c.value*Math.PI/180):0;}
  if(c.k==='arcEq'){const o=S.o[c.o],n=o.uv.length,A=P({o:c.o,p:'c'});return Math.abs(Math.hypot(o.uv[0].u-A.u,o.uv[0].v-A.v)-Math.hypot(o.uv[n-1].u-A.u,o.uv[n-1].v-A.v));}
  if(c.k==='rad'){const o=S.o[c.o];if(o.type==='arc'&&o.cen){const A=P({o:c.o,p:'c'}),n=o.uv.length;return Math.max(Math.abs(Math.hypot(o.uv[0].u-A.u,o.uv[0].v-A.v)-c.value),Math.abs(Math.hypot(o.uv[n-1].u-A.u,o.uv[n-1].v-A.v)-c.value));}return Math.abs(dsRad(S,c).r-c.value);}
  if(c.k==='ang'){const g=dsAng(S,c.a,c.b,c.f1,c.f2);return g?Math.abs(g.th-c.value*Math.PI/180):0;}
  return 0;}
 function dsSolve(S,cons,N=600,eps=1e-9){const worst=()=>Math.max(0,...cons.map(c=>dsErr(S,c)));for(let i=0;i<N;i++){cons.forEach(c=>dsStep(S,c));if(i%5===4&&worst()<eps)return true;}return worst()<1e-4;}
 const dsClone=S=>({pins:new Set(),o:Object.fromEntries(Object.entries(S.o).map(([k,o])=>[k,{...o,uv:o.uv.map(p=>({u:p.u,v:p.v})),cen:o.cen?{u:o.cen.u,v:o.cen.v}:null}]))});
-const dsObjs=c=>[c.o,c.ra&&c.ra.o,c.rb&&c.rb.o,c.a&&c.a.o,c.b&&c.b.o].filter(Boolean);
+const dsObjs=c=>[c.o,c.ra&&c.ra.o,c.rb&&c.rb.o,c.a&&c.a.o,c.b&&c.b.o,c.p&&c.p.o,c.s&&c.s.o,c.v&&c.v.o,c.sa&&c.sa.o,c.sb&&c.sb.o].filter(Boolean);
+function dsPerturb(S,ids){let sz=1;ids.forEach(id=>S.o[id].uv.forEach(p=>{sz=Math.max(sz,Math.abs(p.u),Math.abs(p.v));}));const T=dsClone(S);let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;},dl=sz*2e-3;
+ ids.forEach(id=>{const o=T.o[id];if(o.fixed)return;
+  if(o.type==='arc'&&o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;[0,o.uv.length-1].forEach(i=>{o.uv[i].u+=rnd()*dl;o.uv[i].v+=rnd()*dl;});}
+  else if(o.type==='circle'&&o.cen){const du=rnd()*dl,dv=rnd()*dl,k=1+rnd()*dl/sz,c0={u:o.cen.u,v:o.cen.v};o.uv.forEach(p=>{p.u=c0.u+(p.u-c0.u)*k+du;p.v=c0.v+(p.v-c0.v)*k+dv;});o.cen.u+=du;o.cen.v+=dv;}
+  else{o.uv.forEach(p=>{p.u+=rnd()*dl;p.v+=rnd()*dl;});if(o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;}}});return {T,sz};}
 function dsStatus(S,cons,skip){const res={},ids=Object.keys(S.o).filter(k=>S.o[k].obj&&!(skip&&skip(S.o[k])));
  const B=dsClone(S);if(!dsSolve(B,cons,2000,1e-12)){ids.forEach(id=>{res[id]='full';});cons.forEach(c=>{if(dsErr(B,c)>1e-4)dsObjs(c).forEach(id=>{if(res[id]!==undefined)res[id]='over';});});return res;}
- let sz=1;ids.forEach(id=>S.o[id].uv.forEach(p=>{sz=Math.max(sz,Math.abs(p.u),Math.abs(p.v));}));
- const T=dsClone(S);let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;},dl=sz*2e-3;
- ids.forEach(id=>{const o=T.o[id];if(o.fixed)return;if(o.type==='arc'&&o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;[0,o.uv.length-1].forEach(i=>{o.uv[i].u+=rnd()*dl;o.uv[i].v+=rnd()*dl;});}else if(o.type==='circle'&&o.cen){const du=rnd()*dl,dv=rnd()*dl,k=1+rnd()*dl/sz,c0={u:o.cen.u,v:o.cen.v};o.uv.forEach(p=>{p.u=c0.u+(p.u-c0.u)*k+du;p.v=c0.v+(p.v-c0.v)*k+dv;});o.cen.u+=du;o.cen.v+=dv;}else{o.uv.forEach(p=>{p.u+=rnd()*dl;p.v+=rnd()*dl;});if(o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;}}});
- const okT=dsSolve(T,cons,3000,1e-12),tol=2e-5*sz;
+ const {T,sz}=dsPerturb(S,ids),okT=dsSolve(T,cons,3000,1e-12),tol=2e-5*sz;
  ids.forEach(id=>{const a=S.o[id],b=T.o[id];if(a.fixed){res[id]='full';return;}if(!okT){res[id]='under';return;}let full;
   if(a.type==='arc'&&a.cen){const e=a.uv.length-1;full=Math.hypot(a.cen.u-b.cen.u,a.cen.v-b.cen.v)<tol&&Math.hypot(a.uv[0].u-b.uv[0].u,a.uv[0].v-b.uv[0].v)<tol&&Math.hypot(a.uv[e].u-b.uv[e].u,a.uv[e].v-b.uv[e].v)<tol;}
   else if(a.type==='circle'&&a.cen){const ra=dsRad(S,{o:id}),rb=dsRad(T,{o:id});full=Math.hypot(ra.C.u-rb.C.u,ra.C.v-rb.C.v)<tol&&Math.abs(ra.r-rb.r)<tol;}
   else full=a.uv.every((p,i)=>Math.hypot(p.u-b.uv[i].u,p.v-b.uv[i].v)<tol);
   res[id]=full?'full':'under';});return res;}
 /*DS-END*/
-let dimensions=[],dimSel=[],dimDown=null,dimDraft=null,dimEditing=null,dimMesh=null,dimTri=null,dimHi=null,dimScaleUsed=0;const dimLabels={};
-const dimRefs=d=>d.kind==='linear'?[d.a.o,d.b.o]:d.kind==='angle'?[d.sa.o,d.sb.o]:[d.o];
-const dimText=d=>{const t=dimText0(d);return d.driven?'('+t+')':t;};
-const dimText0=d=>{const n=(Math.round(d.value*100)/100).toFixed(2);return d.kind==='diameter'?'Ø '+n:d.kind==='radius'?'R '+n:d.kind==='angle'?n+'°':n;};
+let dimensions=[],dimSel=[],dimDown=null,dimDraft=null,dimEditing=null,dimMesh=null,dimTri=null,dimHi=null,dimCand=null,dimScaleUsed=0;const dimLabels={};
+const isAngleKind=k=>k==='angle'||k==='angle3';
+const dimRefs=d=>d.kind==='linear'?[d.a.o,d.b.o]:d.kind==='angle'||d.kind==='lldist'?[d.sa.o,d.sb.o]:d.kind==='angle3'?[d.v.o,d.a.o,d.b.o]:d.kind==='pldist'?[d.p.o,d.s.o]:[d.o];
+const dimText=d=>{const n=(Math.round(d.value*100)/100).toFixed(2),t=d.kind==='diameter'?'Ø '+n:d.kind==='radius'?'R '+n:d.kind==='alen'?'Arco '+n:isAngleKind(d.kind)?n+'°':n;return d.ref?'('+t+')':t;};
 const dimScale=()=>camera&&controls&&host?Math.max(1e-4,dimPx()*14):2;
+const dimSame=(a,b)=>a.t===b.t&&a.o===b.o&&a.p===b.p&&a.s===b.s;
+const dimTitles={linear:'Cota lineal',diameter:'Cota de diámetro',radius:'Cota de radio',angle:'Cota de ángulo',angle3:'Cota de ángulo',pldist:'Distancia a línea',lldist:'Distancia entre líneas',alen:'Longitud de arco'};
 function dimSerialize(){return dimensions.map(d=>JSON.parse(JSON.stringify(d,(k,v)=>k[0]==='_'?undefined:v)));}
-function dimConstraint(d){if(d.kind==='linear')return {k:'dist',ra:d.a,rb:d.b,mode:d.mode,sign:d.sign,value:d.value};if(d.kind==='angle')return {k:'ang',a:d.sa,b:d.sb,f1:d.f1,f2:d.f2,value:d.value};return {k:'rad',o:d.o,value:d.kind==='diameter'?d.value/2:d.value};}
+function dimConstraint(d){
+ if(d.kind==='linear')return {k:'dist',ra:d.a,rb:d.b,mode:d.mode,sign:d.sign,value:d.value};
+ if(d.kind==='angle')return {k:'ang',a:d.sa,b:d.sb,f1:d.f1,f2:d.f2,value:d.value};
+ if(d.kind==='alen')return {k:'alen',o:d.o,value:d.value};
+ if(d.kind==='angle3')return {k:'ang3',v:d.v,a:d.a,b:d.b,value:d.value};
+ if(d.kind==='pldist')return {k:'pl',p:d.p,s:d.s,sign:d.sign,value:d.value};
+ if(d.kind==='lldist')return {k:'ll',sa:d.sa,sb:d.sb,sign:d.sign,value:d.value};
+ return {k:'rad',o:d.o,value:d.kind==='diameter'?d.value/2:d.value};}
 function dsBuild(pins){const S={o:{},pins:pins||new Set()};let cons=[];S.o.__origin={obj:null,ax:null,type:'origin',closed:false,fixed:true,uv:[{u:0,v:0}],cen:null};
  drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m)return;const ax=sketchPlaneAxes(m),o=m.id,circ=m.type==='circle'||m.type==='arc',pc=circ&&m.parameters&&Array.isArray(m.parameters.center)?new THREE.Vector3(...m.parameters.center):null;
   S.o[o]={obj,ax,type:m.type,closed:!!obj.userData.closed,fixed:!!m.fixed,uv:(obj.userData.controlPoints||[]).map(p=>sketchPointUV(p,ax)),cen:pc?sketchPointUV(pc,ax):null};
@@ -1037,112 +1054,148 @@ function dsBuild(pins){const S={o:{},pins:pins||new Set()};let cons=[];S.o.__ori
    else if(c.type==='equal')cons.push({k:'eq',a:{o,s:i},b:{o,s:j}});
    else if(c.type==='concentric'&&c.targetObjectId)cons.push({k:'coin',ra:{o,p:'c'},rb:{o:c.targetObjectId,p:'c'}});});});
  cons=cons.filter(c=>!c.rb||S.o[c.rb.o]);
- dimensions.forEach(d=>{if(!d.driven&&dimRefs(d).every(id=>S.o[id]))cons.push(dimConstraint(d));});
+ dimensions.forEach(d=>{if(!d.ref&&dimRefs(d).every(id=>S.o[id]))cons.push(dimConstraint(d));});
  return {S,cons};}
 function syncSketchParams(obj,S){const m=sketchMetaForObject(obj),p=obj.userData.controlPoints,ax=sketchPlaneAxes(m),o=S.o[m.id];m.parameters=m.parameters||{};
  if(m.type==='rect'&&p.length>=3){m.parameters.width=p[0].distanceTo(p[1]);m.parameters.height=p[1].distanceTo(p[2]);}
  else if(m.type==='circle'||m.type==='arc'){const cu=o.cen||dsPos(S,{o:m.id,p:'c'});if(m.parameters.center)m.parameters.center=sketchPointFromUV(new THREE.Vector3(...m.parameters.center),cu,ax).toArray();m.parameters.radius=Math.hypot(o.uv[0].u-cu.u,o.uv[0].v-cu.v);}
  try{m.parametricModel=buildParametricSketchModel(m,p);}catch(e){}
  m.solverStatus='solved';}
-function solveAll(pins){const {S,cons}=dsBuild(pins);if(!Object.keys(S.o).length)return {ok:true};if(!dsSolve(S,cons))return {ok:false,reason:'Conflicto: las restricciones y cotas no se pueden cumplir a la vez, o la geometría está fijada.'};Object.values(S.o).forEach(o=>{if(o.type==='arc'&&o.cen&&o.obj)dsResampleArc(o);});Object.values(S.o).forEach(o=>{if(!o.obj)return;const pts=o.obj.userData.controlPoints,next=o.uv.map((q,i)=>sketchPointFromUV(pts[i],q,o.ax));if(next.some((p,i)=>p.distanceToSquared(pts[i])>1e-14)){updateFatStroke(o.obj,next);syncSketchParams(o.obj,S);}});rebuildDims();return {ok:true,status:'solved',dof:0};}
+function solveAll(pins){const {S,cons}=dsBuild(pins);if(!Object.keys(S.o).length)return {ok:true};if(!dsSolve(S,cons))return {ok:false,reason:'Conflicto: las restricciones y cotas no se pueden cumplir a la vez, o la geometría está fijada.'};
+ Object.values(S.o).forEach(o=>{if(o.type==='arc'&&o.cen&&o.obj)dsResampleArc(o);});
+ Object.values(S.o).forEach(o=>{if(!o.obj)return;const pts=o.obj.userData.controlPoints,next=o.uv.map((q,i)=>sketchPointFromUV(pts[i],q,o.ax));if(next.some((p,i)=>p.distanceToSquared(pts[i])>1e-14)){updateFatStroke(o.obj,next);syncSketchParams(o.obj,S);}});
+ rebuildDims();return {ok:true,status:'solved',dof:0};}
 function dimApex(S,d){const sh=dsShared(S,d.sa,d.sb);if(sh)return sh;const sa=dsSR(S,d.sa),sb=dsSR(S,d.sb);if(!sa||!sb)return null;const a=dsPos(S,sa[0]),a1=dsPos(S,sa[1]),b=dsPos(S,sb[0]),b1=dsPos(S,sb[1]),r={u:a1.u-a.u,v:a1.v-a.v},s={u:b1.u-b.u,v:b1.v-b.v},den=r.u*s.v-r.v*s.u;if(Math.abs(den)<1e-9)return null;const t=((b.u-a.u)*s.v-(b.v-a.v)*s.u)/den;return {u:a.u+r.u*t,v:a.v+r.v*t};}
-function dimMeasure(S,d){const P=r=>dsPos(S,r);if(d.kind==='linear'){const A=P(d.a),B=P(d.b);return d.mode==='horizontal'?Math.abs(B.u-A.u):d.mode==='vertical'?Math.abs(B.v-A.v):Math.hypot(B.u-A.u,B.v-A.v);}if(d.kind==='angle'){const g=dsAng(S,d.sa,d.sb,d.f1,d.f2);return g?g.th*180/Math.PI:0;}const {r}=dsRad(S,d);return d.kind==='diameter'?2*r:r;}
-function dimOff(d,A,B,L){const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;return d.mode==='horizontal'?L.v-(A.v+B.v)/2:d.mode==='vertical'?L.u-(A.u+B.u)/2:((L.u-A.u)*-dy+(L.v-A.v)*dx)/l;}
-function dimGeom(S,d,sc){const P=r=>dsPos(S,r),seg=[],tri=[],ln=(a,b)=>seg.push([a.u,a.v,b.u,b.v]),AL=sc*.85,AH=sc*.22,ar=(t,e)=>{const bx=t.u-e.u*AL,by=t.v-e.v*AL;tri.push([t.u,t.v,bx-e.v*AH,by+e.u*AH,bx+e.v*AH,by-e.u*AH]);};let L,ed=null;
- if(d.kind==='linear'){const A=P(d.a),B=P(d.b);let A2,B2;if(d.mode==='horizontal'){const y=(A.v+B.v)/2+d.off;A2={u:A.u,v:y};B2={u:B.u,v:y};}else if(d.mode==='vertical'){const x=(A.u+B.u)/2+d.off;A2={u:x,v:A.v};B2={u:x,v:B.v};}else{const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;A2={u:A.u-dy/l*d.off,v:A.v+dx/l*d.off};B2={u:B.u-dy/l*d.off,v:B.v+dx/l*d.off};}
+function dimAngInfo(S,d){if(d.kind==='angle3'){const g=dsAng3(S,d.v,d.a,d.b);return g?{...g,ap:dsPos(S,d.v)}:null;}const g=dsAng(S,d.sa,d.sb,d.f1,d.f2),ap=dimApex(S,d);return g&&ap?{...g,ap}:null;}
+function dimEnds(S,d){const P=r=>dsPos(S,r);if(d.kind==='linear')return {A:P(d.a),B:P(d.b),mode:d.mode};
+ if(d.kind!=='pldist'&&d.kind!=='lldist')return null;const sr=dsSR(S,d.kind==='pldist'?d.s:d.sa);if(!sr)return null;let pt;if(d.kind==='pldist')pt=P(d.p);else{const q=dsSR(S,d.sb);if(!q)return null;const u=P(q[0]),v=P(q[1]);pt={u:(u.u+v.u)/2,v:(u.v+v.v)/2};}
+ const q=dsLineD(S,sr,pt);return q?{A:{u:pt.u-q.nx*q.d,v:pt.v-q.ny*q.d},B:pt,mode:'aligned',d:q.d}:null;}
+function dimMeasure(S,d){const E=dimEnds(S,d);if(E){const {A,B,mode}=E;if(d.kind==='linear'&&mode==='horizontal')return Math.abs(B.u-A.u);if(d.kind==='linear'&&mode==='vertical')return Math.abs(B.v-A.v);return Math.hypot(B.u-A.u,B.v-A.v);}
+ if(isAngleKind(d.kind)){const g=dimAngInfo(S,d);return g?g.th*180/Math.PI:0;}if(d.kind==='alen'){const g=dsArcSpan(S,d.o);return g.r*g.th;}const {r}=dsRad(S,d);return d.kind==='diameter'?2*r:r;}
+function dimOff(d,A,B,L,mode=d.mode){const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;return mode==='horizontal'?L.v-(A.v+B.v)/2:mode==='vertical'?L.u-(A.u+B.u)/2:((L.u-A.u)*-dy+(L.v-A.v)*dx)/l;}
+function dimGeom(S,d,sc){const seg=[],tri=[],ln=(a,b)=>seg.push([a.u,a.v,b.u,b.v]),AL=sc*.85,AH=sc*.22,ar=(t,e)=>{const bx=t.u-e.u*AL,by=t.v-e.v*AL;tri.push([t.u,t.v,bx-e.v*AH,by+e.u*AH,bx+e.v*AH,by-e.u*AH]);};let L,ed=null;const E=dimEnds(S,d);
+ if(E){const {A,B,mode}=E;let A2,B2;if(mode==='horizontal'){const y=(A.v+B.v)/2+d.off;A2={u:A.u,v:y};B2={u:B.u,v:y};}else if(mode==='vertical'){const x=(A.u+B.u)/2+d.off;A2={u:x,v:A.v};B2={u:x,v:B.v};}else{const dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1;A2={u:A.u-dy/l*d.off,v:A.v+dx/l*d.off};B2={u:B.u-dy/l*d.off,v:B.v+dx/l*d.off};}
   const ext=(p0,p1)=>{const ex=p1.u-p0.u,ey=p1.v-p0.v,el=Math.hypot(ex,ey);if(el>sc*.5)ln({u:p0.u+ex/el*sc*.25,v:p0.v+ey/el*sc*.25},{u:p1.u+ex/el*sc*.4,v:p1.v+ey/el*sc*.4});};ext(A,A2);ext(B,B2);
   const dx=B2.u-A2.u,dy=B2.v-A2.v,l=Math.hypot(dx,dy),sh=d.sh||0;let e={u:1,v:0};if(l>1e-9)e={u:dx/l,v:dy/l};ed=e;const m={u:(A2.u+B2.u)/2+e.u*sh,v:(A2.v+B2.v)/2+e.v*sh},gw=d._gw||0;
   if(l>1e-9){if(l<AL*2.6){ar(A2,e);ar(B2,{u:-e.u,v:-e.v});ln({u:A2.u-e.u*AL*1.6,v:A2.v-e.v*AL*1.6},A2);ln(B2,{u:B2.u+e.u*AL*1.6,v:B2.v+e.v*AL*1.6});}
    else{ar(A2,{u:-e.u,v:-e.v});ar(B2,e);if(gw>0&&Math.abs(sh)+gw/2<l/2-AL){ln(A2,{u:m.u-e.u*gw/2,v:m.v-e.v*gw/2});ln({u:m.u+e.u*gw/2,v:m.v+e.v*gw/2},B2);}else ln(A2,B2);}}
   L=m;}
- else if(d.kind==='angle'){const g=dsAng(S,d.sa,d.sb,d.f1,d.f2),ap=dimApex(S,d);if(!g||!ap)return null;const a1=Math.atan2(g.r1.v,g.r1.u),R=d.rad,pt=a=>({u:ap.u+Math.cos(a)*R,v:ap.v+Math.sin(a)*R}),tg=a=>({u:-Math.sin(a)*g.s,v:Math.cos(a)*g.s});let pr=pt(a1);for(let i=1;i<=24;i++){const q=pt(a1+g.s*g.th*i/24);ln(pr,q);pr=q;}
+  else if(d.kind==='alen'){const g=dsArcSpan(S,d.o),R=g.r+sc*1.4,pt=a=>({u:g.C.u+Math.cos(a)*R,v:g.C.v+Math.sin(a)*R}),N=Math.max(8,Math.ceil(g.th*12)),a1=g.a0+g.sg*g.th,tg=a=>({u:-Math.sin(a)*g.sg,v:Math.cos(a)*g.sg});let pr=pt(g.a0);for(let i=1;i<=N;i++){const q=pt(g.a0+g.sg*g.th*i/N);ln(pr,q);pr=q;}
+   [g.a0,a1].forEach(a=>{const ex={u:Math.cos(a),v:Math.sin(a)};ln({u:g.C.u+ex.u*g.r,v:g.C.v+ex.v*g.r},{u:g.C.u+ex.u*(R+sc*.3),v:g.C.v+ex.v*(R+sc*.3)});});
+   const t0=tg(g.a0);ar(pt(a1),tg(a1));ar(pt(g.a0),{u:-t0.u,v:-t0.v});const am=g.a0+g.sg*g.th/2;L={u:g.C.u+Math.cos(am)*(R+sc*1.8),v:g.C.v+Math.sin(am)*(R+sc*1.8)};}
+  else if(isAngleKind(d.kind)){const g=dimAngInfo(S,d);if(!g)return null;const ap=g.ap,a1=Math.atan2(g.r1.v,g.r1.u),R=d.rad,pt=a=>({u:ap.u+Math.cos(a)*R,v:ap.v+Math.sin(a)*R}),tg=a=>({u:-Math.sin(a)*g.s,v:Math.cos(a)*g.s});let pr=pt(a1);for(let i=1;i<=24;i++){const q=pt(a1+g.s*g.th*i/24);ln(pr,q);pr=q;}
   [g.r1,g.r2].forEach(r=>{const n=Math.hypot(r.u,r.v)||1,e={u:r.u/n,v:r.v/n};ln({u:ap.u+e.u*R*.6,v:ap.v+e.v*R*.6},{u:ap.u+e.u*(R+sc*.5),v:ap.v+e.v*(R+sc*.5)});});const t0=tg(a1);ar(pt(a1+g.s*g.th),tg(a1+g.s*g.th));ar(pt(a1),{u:-t0.u,v:-t0.v});const am=a1+g.s*g.th/2;L={u:ap.u+Math.cos(am)*(R+sc*2.2),v:ap.v+Math.sin(am)*(R+sc*2.2)};}
- else{const {C,r}=dsRad(S,d),e={u:Math.cos(d.ang),v:Math.sin(d.ang)},T={u:C.u+e.u*r,v:C.v+e.v*r};ln(d.kind==='diameter'?{u:C.u-e.u*r,v:C.v-e.v*r}:C,T);ar(T,e);if(d.kind==='diameter')ar({u:C.u-e.u*r,v:C.v-e.v*r},{u:-e.u,v:-e.v});const pad=d.pad!==undefined?d.pad:sc*3,E={u:T.u+e.u*pad,v:T.v+e.v*pad};ln(T,E);L=E;}
+ else{const {C,r}=dsRad(S,d),e={u:Math.cos(d.ang),v:Math.sin(d.ang)},T={u:C.u+e.u*r,v:C.v+e.v*r};ln(d.kind==='diameter'?{u:C.u-e.u*r,v:C.v-e.v*r}:C,T);ar(T,e);if(d.kind==='diameter')ar({u:C.u-e.u*r,v:C.v-e.v*r},{u:-e.u,v:-e.v});const pad=d.pad!==undefined?d.pad:sc*3,E2={u:T.u+e.u*pad,v:T.v+e.v*pad};ln(T,E2);L=E2;}
  return {seg,tri,L,ed};}
 function dimTo3(ax,u,v,n){return ax.u.clone().multiplyScalar(u).addScaledVector(ax.v,v).addScaledVector(ax.normal,n);}
 function dimPush(pos,ax,seg,n){seg.forEach(s=>{const a=dimTo3(ax,s[0],s[1],n),b=dimTo3(ax,s[2],s[3],n);pos.push(a.x,a.y,a.z,b.x,b.y,b.z);});}
 function dimPushTri(pos,ax,tri,n){tri.forEach(t=>{[0,2,4].forEach(k=>{const q=dimTo3(ax,t[k],t[k+1],n);pos.push(q.x,q.y,q.z);});});}
 function dimLines(mesh,pos){mesh.geometry.dispose();mesh.geometry=new THREE.BufferGeometry();mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));}
 function dimEnsure(){if(dimMesh)return;const mk=(c,o)=>{const m=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true}));m.renderOrder=o;m.frustumCulled=false;scene.add(m);return m;};dimMesh=mk(0x62b4f5,9000);dimHi=mk(0xe8b94b,9001);dimTri=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0x62b4f5,side:THREE.DoubleSide,depthTest:false,transparent:true}));dimTri.renderOrder=9000;dimTri.frustumCulled=false;scene.add(dimTri);}
-function dimDrag(d,L){const {S}=dsBuild();
- if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1,mid={u:(A.u+B.u)/2,v:(A.v+B.v)/2},e=d.mode==='horizontal'?{u:Math.sign(dx)||1,v:0}:d.mode==='vertical'?{u:0,v:Math.sign(dy)||1}:{u:dx/l,v:dy/l};d.off=dimOff(d,A,B,L);d.sh=(L.u-mid.u)*e.u+(L.v-mid.v)*e.v;}
- else if(d.kind==='angle'){const ap=dimApex(S,d);if(ap)d.rad=Math.max(dimScale()*2,Math.hypot(L.u-ap.u,L.v-ap.v));}
+function dimDrag(d,L){const {S}=dsBuild(),E=dimEnds(S,d);
+ if(E){const {A,B,mode}=E,dx=B.u-A.u,dy=B.v-A.v,l=Math.hypot(dx,dy)||1,mid={u:(A.u+B.u)/2,v:(A.v+B.v)/2},e=mode==='horizontal'?{u:Math.sign(dx)||1,v:0}:mode==='vertical'?{u:0,v:Math.sign(dy)||1}:{u:dx/l,v:dy/l};d.off=dimOff(d,A,B,L,mode);d.sh=(L.u-mid.u)*e.u+(L.v-mid.v)*e.v;}
+ else if(isAngleKind(d.kind)){const g=dimAngInfo(S,d);if(g)d.rad=Math.max(dimScale()*2,Math.hypot(L.u-g.ap.u,L.v-g.ap.v));}
  else{const {C,r}=dsRad(S,d);d.ang=Math.atan2(L.v-C.v,L.u-C.u);d.pad=Math.max(0,Math.hypot(L.u-C.u,L.v-C.v)-r);}
  rebuildDims(true);}
+function dimDelete(id){dimensions=dimensions.filter(x=>x.id!==id);rebuildDims();drawDimHi();dimCommit();}
 function dimLabel(d){const id=d.id;let el=dimLabels[id];if(!el){el=dimLabels[id]=document.createElement('button');el.type='button';el.className='dim-label';
  el.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'&&e.button!==0)return;e.stopPropagation();el._drag={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};try{el.setPointerCapture(e.pointerId);}catch(_){}});
  el.addEventListener('pointermove',e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;if(!s.moved&&Math.hypot(e.clientX-s.x,e.clientY-s.y)<8)return;s.moved=true;e.preventDefault();const dd=dimensions.find(x=>x.id===id),L=dd&&dimPlanePoint(e.clientX,e.clientY,dimAx(dsBuild().S,dd));if(L)dimDrag(dd,L);});
  const end=e=>{const s=el._drag;if(!s||s.id!==e.pointerId)return;el._drag=null;if(s.moved)dimCommit();else if(e.type==='pointerup')openDimEditor(id);};
- el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
- el.addEventListener('click',e=>{if(e.detail===0)openDimEditor(id);});host.appendChild(el);}el.textContent=dimText(d);el.classList.toggle('driven',!!d.driven);}
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('click',e=>{if(e.detail===0)openDimEditor(id);});host.appendChild(el);}
+ el.textContent=dimText(d);el.classList.toggle('ref',!!d.ref);}
 function rebuildDims(skipStatus){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),px=dimPx(),pos=[],tpos=[],n0=dimensions.length,live=new Set();dimScaleUsed=sc;dimensions=dimensions.filter(d=>dimRefs(d).every(id=>S.o[id]));
- dimensions.forEach(d=>{live.add(d.id);if(d.driven){try{d.value=dimMeasure(S,d);}catch(_){}}if(dimRefs(d).some(id=>S.o[id].obj&&S.o[id].obj.visible===false)){d._p=null;if(dimLabels[d.id])dimLabels[d.id].style.display='none';return;}
-  dimLabel(d);d._gw=(dimLabels[d.id].offsetWidth+10)*px;const g=dimGeom(S,d,sc);if(!g)return;const ax=dimAx(S,d);dimPush(pos,ax,g.seg,.06);dimPushTri(tpos,ax,g.tri,.06);d._p=dimTo3(ax,g.L.u,g.L.v,.06);d._e3=g.ed?ax.u.clone().multiplyScalar(g.ed.u).addScaledVector(ax.v,g.ed.v):null;d._L=g.L;});
+ dimensions.forEach(d=>{live.add(d.id);if(dimRefs(d).some(id=>S.o[id].obj&&S.o[id].obj.visible===false)){d._p=null;if(dimLabels[d.id])dimLabels[d.id].style.display='none';return;}
+  if(d.ref)d.value=dimMeasure(S,d);dimLabel(d);d._gw=(dimLabels[d.id].offsetWidth+10)*px;const g=dimGeom(S,d,sc);if(!g)return;const ax=dimAx(S,d);dimPush(pos,ax,g.seg,.06);dimPushTri(tpos,ax,g.tri,.06);d._p=dimTo3(ax,g.L.u,g.L.v,.06);d._e3=g.ed?ax.u.clone().multiplyScalar(g.ed.u).addScaledVector(ax.v,g.ed.v):null;d._L=g.L;});
  Object.keys(dimLabels).forEach(id=>{if(!live.has(id)){dimLabels[id].remove();delete dimLabels[id];}});dimLines(dimMesh,pos);dimLines(dimTri,tpos);if(!skipStatus)updateSketchStatus();if(dimensions.length!==n0)saveViewportProject();}
 function positionDimLabels(){if(!camera)return;const W=host.clientWidth,H=host.clientHeight;dimensions.forEach(d=>{const el=dimLabels[d.id];if(!el||!d._p)return;const q=d._p.clone().project(camera);if(q.z>1||q.z<-1){el.style.display='none';return;}el.style.display='block';const x=(q.x+1)*.5*W,y=(1-q.y)*.5*H;el.style.left=x+'px';el.style.top=y+'px';let rot=0;if(d._e3){const q2=d._p.clone().addScaledVector(d._e3,dimPx()*20).project(camera),a=Math.atan2((1-q2.y)*.5*H-y,(q2.x+1)*.5*W-x)*180/Math.PI;rot=a>90?a-180:a<-90?a+180:a;}el.style.transform='translate(-50%,-50%) rotate('+rot.toFixed(1)+'deg)';});if(dimensions.length&&Math.abs(dimScale()-dimScaleUsed)/Math.max(dimScaleUsed,1e-9)>.12){rebuildDims(true);drawDimHi();}}
 function drawDimHi(){if(!scene||!THREE)return;dimEnsure();const {S}=dsBuild(),sc=dimScale(),pos=[];
  dimSel.forEach(e=>{const o=S.o[e.o];if(!o)return;const ax=o.ax||dimFallbackAx();if(e.t==='pt'||e.t==='ctr'){const p=dsPos(S,{o:e.o,p:e.t==='ctr'?'c':e.p}),h=sc*.35;dimPush(pos,ax,[[p.u-h,p.v-h,p.u+h,p.v-h],[p.u+h,p.v-h,p.u+h,p.v+h],[p.u+h,p.v+h,p.u-h,p.v+h],[p.u-h,p.v+h,p.u-h,p.v-h]],.07);}else if(e.t==='seg'){const ix=dsSeg(o,e.s);if(ix)dimPush(pos,ax,[[o.uv[ix[0]].u,o.uv[ix[0]].v,o.uv[ix[1]].u,o.uv[ix[1]].v]],.07);}else{dimPush(pos,ax,o.uv.map((p,i)=>{const q=o.uv[(i+1)%o.uv.length];return [p.u,p.v,q.u,q.v];}),.07);}});
  if(dimDraft){const g=dimGeom(S,dimDraft,sc);if(g){const ax=dimAx(S,dimDraft);dimPush(pos,ax,g.seg,.07);dimPush(pos,ax,g.tri.flatMap(t=>[[t[0],t[1],t[2],t[3]],[t[2],t[3],t[4],t[5]],[t[4],t[5],t[0],t[1]]]),.07);}}dimLines(dimHi,pos);}
 function dimHint(msg){const el=document.getElementById('dimHint');if(!el)return;el.textContent=msg||'';el.style.display=msg?'block':'none';}
-function dimHintAuto(){const k=dimSel.map(e=>e.t);dimHint(activeTool!=='dimension'?'':!k.length?'Toca una línea, un punto, el centro o el borde de un círculo.':k.length===1&&(k[0]==='pt'||k[0]==='ctr')?'Toca otro punto para medir la distancia entre ambos.':k.length===1&&k[0]==='seg'?'Toca un espacio libre para colocar la cota, o toca otra línea para medir el ángulo.':'Toca un espacio libre para colocar la cota.');}
-function dimLeave(){dimSel=[];dimDraft=null;dimDown=null;dimHint('');if(scene&&dimHi)drawDimHi();}
+function dimHintAuto(){if(activeTool!=='dimension'){dimHint('');return;}const k=dimSel.map(e=>e.t).join(),pl=e=>e.t==='pt'||e.t==='ctr',n=dimSel.length;
+ dimHint(!n?'Toca un vértice, una línea o un círculo.':n===1&&pl(dimSel[0])?'Toca otro punto (distancia), una línea (distancia a la línea) o un círculo.':n===1&&k==='seg'?'Toca un espacio libre para colocar la longitud, otra línea (ángulo o distancia) o un punto.':n===1&&k==='circ'?'Toca un espacio libre para colocar la cota. En un arco, toca también un extremo para medir su longitud.':n===1?'Toca un espacio libre para colocar la cota.':n===2&&dimSel.every(pl)?'Toca un espacio libre para colocar la distancia, o un tercer punto para medir el ángulo.':n===3?'Toca un espacio libre para colocar el ángulo (el primer punto es el vértice).':'Toca un espacio libre para colocar la cota.');}
+function dimLeave(){dimSel=[];dimDraft=null;dimDown=null;dimCand=null;dimHint('');hideSnapFeedback();hideLineGuide();if(scene&&dimHi)drawDimHi();}
 function dimPx(){const h=Math.max(1,host.clientHeight);if(camera.isOrthographicCamera)return (camera.top-camera.bottom)/Math.max(1e-6,camera.zoom)/h;return 2*camera.position.distanceTo(controls.target)*Math.tan(camera.fov*Math.PI/360)/h;}
 const dimFallbackAx=()=>workPlanes[sketchPlane]||workPlanes.XZ;
 function dimAx(S,d){const id=dimRefs(d).find(x=>x!=='__origin')||'__origin',o=S.o[id];return (o&&o.ax)||dimFallbackAx();}
-function dimPlaneOk(S,sel){const a=S.o[sel[0].o].ax,b=S.o[sel[1].o].ax;return !a||!b||a===b;}
 function updateSketchStatus(){if(!scene||!THREE)return;try{const {S,cons}=dsBuild(),res=dsStatus(S,cons,o=>['ellipse','slot','bezier','point'].includes(o.type));
  drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m)return;const st=res[m.id]||'full';obj.userData.sketchStatus=st;
   if(obj.userData.baseColor===undefined)obj.userData.baseColor=obj.userData.selectionOriginalColor!==undefined?obj.userData.selectionOriginalColor:(obj.material&&obj.material.color?obj.material.color.getHex():0xe5efff);
   if(obj.userData.selectionOriginalColor!==undefined)obj.userData.selectionOriginalColor=obj.userData.baseColor;
   if(!selectedObjects.includes(obj)&&obj.material&&obj.material.color){obj.material.color.setHex(st==='under'?0x4f8dff:st==='over'?0xe0505c:obj.userData.baseColor);obj.material.needsUpdate=true;}});}catch(e){}}
-function dimMake(S,sel,L){const isPt=e=>e.t==='pt'||e.t==='ctr',ref=e=>({o:e.o,p:e.t==='ctr'?'c':e.p});let d=null;
- if(sel.length===1&&sel[0].t==='circ'){const C=dsPos(S,{o:sel[0].o,p:'c'});d={kind:S.o[sel[0].o].type==='arc'?'radius':'diameter',o:sel[0].o,ang:(()=>{const ao=S.o[sel[0].o],mp=ao.type==='arc'?ao.uv[Math.floor(ao.uv.length/2)]:L;return Math.atan2(mp.v-C.v,mp.u-C.u);})()};}
+function dimRedundant(d){try{const {S,cons}=dsBuild(),ids=Object.keys(S.o).filter(k=>S.o[k].obj),m0=dimMeasure(S,d),{T,sz}=dsPerturb(S,ids);if(!dsSolve(T,cons,3000,1e-12))return false;return Math.abs(dimMeasure(T,d)-m0)<2e-5*sz*(isAngleKind(d.kind)?60:1);}catch(e){return false;}}
+function dimComboOk(sel){const k=sel.map(e=>e.t),pl=e=>e.t==='pt'||e.t==='ctr',n=sel.length;if(n===1)return true;
+ if(n===2)return sel.every(pl)||(k[0]==='seg'&&k[1]==='seg')||(k[0]==='seg'&&pl(sel[1]))||(pl(sel[0])&&k[1]==='seg')||(sel.some(e=>e.t==='circ')&&sel.every(e=>e.t==='circ'||pl(e)));
+ return n===3&&sel.every(pl);}
+const dimCanAdd=hit=>dimSel.some(e=>dimSame(e,hit))||dimComboOk(dimSel.concat([hit]));
+function dimMake(S,sel0,L){const isPt=e=>e.t==='pt'||e.t==='ctr',ref=e=>({o:e.o,p:e.t==='ctr'?'c':e.p});let sel=sel0;const arcLen=sel.length===2&&sel[0].o===sel[1].o&&sel.some(e=>e.t==='circ')&&sel.some(e=>e.t==='pt')&&S.o[sel[0].o]&&S.o[sel[0].o].type==='arc';
+ if(!arcLen&&sel.length===2&&sel.some(e=>e.t==='circ')&&sel.every(e=>e.t==='circ'||isPt(e)))sel=sel.map(e=>e.t==='circ'?{t:'ctr',o:e.o}:e);
+ const axs=sel.map(e=>S.o[e.o].ax).filter(Boolean);if(axs.some(a=>a!==axs[0]))return {err:'Los elementos están en planos distintos.'};
+ const k=sel.map(e=>e.t).join(),sg=e=>({o:e.o,s:e.s}),dir=e=>{const x=dsSeg(S.o[e.o],e.s),A=dsPos(S,{o:e.o,p:x[0]}),B=dsPos(S,{o:e.o,p:x[1]});return {u:B.u-A.u,v:B.v-A.v};};let d=null;
+ if(sel.length===1&&sel[0].t==='circ'){const ao=S.o[sel[0].o],C=dsPos(S,{o:sel[0].o,p:'c'}),mp=ao.type==='arc'?ao.uv[Math.floor(ao.uv.length/2)]:L;d={kind:ao.type==='arc'?'radius':'diameter',o:sel[0].o,ang:Math.atan2(mp.v-C.v,mp.u-C.u)};}
  else if(sel.length===1&&sel[0].t==='seg'){const x=dsSeg(S.o[sel[0].o],sel[0].s);d={kind:'linear',a:{o:sel[0].o,p:x[0]},b:{o:sel[0].o,p:x[1]}};}
- else if(sel.length===2&&sel.every(isPt)){if(!dimPlaneOk(S,sel))return {err:'Los elementos están en planos distintos.'};d={kind:'linear',a:ref(sel[0]),b:ref(sel[1])};}
- else if(sel.length===2&&sel.every(e=>e.t==='seg')){if(!dimPlaneOk(S,sel))return {err:'Los elementos están en planos distintos.'};d={kind:'angle',sa:{o:sel[0].o,s:sel[0].s},sb:{o:sel[1].o,s:sel[1].s}};}
+ else if(arcLen)d={kind:'alen',o:sel[0].o};
+ else if(sel.length===2&&sel.every(isPt))d={kind:'linear',a:ref(sel[0]),b:ref(sel[1])};
+ else if(sel.length===3&&sel.every(isPt))d={kind:'angle3',v:ref(sel[0]),a:ref(sel[1]),b:ref(sel[2])};
+ else if(sel.length===2&&(k==='pt,seg'||k==='ctr,seg'||k==='seg,pt'||k==='seg,ctr')){d={kind:'pldist',p:ref(sel.find(isPt)),s:sg(sel.find(e=>e.t==='seg'))};}
+ else if(sel.length===2&&k==='seg,seg'){const u=dir(sel[0]),w=dir(sel[1]),cr=Math.abs(u.u*w.v-u.v*w.u)/((Math.hypot(u.u,u.v)*Math.hypot(w.u,w.v))||1);d=cr<.0087?{kind:'lldist',sa:sg(sel[0]),sb:sg(sel[1])}:{kind:'angle',sa:sg(sel[0]),sb:sg(sel[1])};}
  else return null;
  d.id='d-'+Date.now().toString(36)+(++sketchEntitySequence).toString(36);
  if(d.kind==='linear'){const A=dsPos(S,d.a),B=dsPos(S,d.b),dx=B.u-A.u,dy=B.v-A.v,len=Math.hypot(dx,dy);if(len<1e-6)return {err:'Distancia cero: no se puede acotar.'};const q={u:L.u-(A.u+B.u)/2,v:L.v-(A.v+B.v)/2},ql=Math.hypot(q.u,q.v);d.mode=ql<1e-9||Math.abs(q.u*-dy/len+q.v*dx/len)/ql>.9?'aligned':Math.abs(q.v)>=Math.abs(q.u)?'horizontal':'vertical';if((d.mode==='horizontal'&&Math.abs(dx)<1e-6)||(d.mode==='vertical'&&Math.abs(dy)<1e-6))d.mode='aligned';d.off=dimOff(d,A,B,L);d.sign=(d.mode==='vertical'?dy:dx)>=0?1:-1;}
+ else if(d.kind==='pldist'||d.kind==='lldist'){const E=dimEnds(S,d);if(!E||Math.hypot(E.B.u-E.A.u,E.B.v-E.A.v)<1e-6)return {err:'Distancia cero: no se puede acotar.'};d.off=dimOff(d,E.A,E.B,L,'aligned');d.sign=E.d>=0?1:-1;}
+ else if(d.kind==='angle3'){const g=dimAngInfo(S,d);if(!g)return {err:'Hay puntos repetidos: no se puede medir el ángulo.'};d.rad=Math.max(dimScale()*3,Math.hypot(L.u-g.ap.u,L.v-g.ap.v));}
  else if(d.kind==='angle'){const ap=dimApex(S,d);if(!ap)return {err:'Las líneas son paralelas: no hay ángulo que acotar.'};const far=sr=>{const A=dsPos(S,sr[0]),B=dsPos(S,sr[1]),fb=Math.hypot(B.u-ap.u,B.v-ap.v)>=Math.hypot(A.u-ap.u,A.v-ap.v),t=fb?{u:B.u-ap.u,v:B.v-ap.v}:{u:A.u-ap.u,v:A.v-ap.v};return t.u*(B.u-A.u)+t.v*(B.v-A.v)<0;};d.f1=far(dsSR(S,d.sa));d.f2=far(dsSR(S,d.sb));d.rad=Math.max(dimScale()*3,Math.hypot(L.u-ap.u,L.v-ap.v));}
- d.value=dimMeasure(S,d);if(d.kind==='angle'&&(d.value<.5||d.value>179.5))return {err:'Las líneas son paralelas: no hay ángulo que acotar.'};
- if(dimensions.some(x=>x.kind===d.kind&&JSON.stringify([x.a,x.b,x.o,x.sa,x.sb])===JSON.stringify([d.a,d.b,d.o,d.sa,d.sb])))return {err:'Ya existe una cota sobre ese elemento. Toca su valor para editarla.'};
+ d.value=dimMeasure(S,d);if(isAngleKind(d.kind)&&(d.value<.5||d.value>179.5))return {err:'Los elementos están alineados: no hay ángulo que acotar.'};
+ const key=x=>JSON.stringify([x.kind,x.a,x.b,x.o,x.sa,x.sb,x.v,x.p,x.s]);if(dimensions.some(x=>key(x)===key(d)||(d.kind==='linear'&&x.kind==='linear'&&key({...x,a:x.b,b:x.a})===key(d))))return {err:'Ya existe una cota sobre ese elemento. Toca su valor para editarla.'};
  return d;}
-function dimHit(x,y){if(!camera||!drawnObjects.length)return null;camera.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect(),px=x-r.left,py=y-r.top,v=new THREE.Vector3();let best=null,bd=1e9;const TT=matchMedia('(pointer:coarse)').matches?1.8:1,tryIt=(e,d,max)=>{if(d<max*TT&&d<bd){best=e;bd=d;}},scr=p=>{v.copy(p).project(camera);return {x:(v.x*.5+.5)*r.width,y:(-.5*v.y+.5)*r.height};},segD=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/l)):0;return Math.hypot(px-a.x-t*dx,py-a.y-t*dy);};
+function dimHit(x,y,ptsOnly){if(!camera||!drawnObjects.length)return null;camera.updateMatrixWorld(true);const r=renderer.domElement.getBoundingClientRect(),px=x-r.left,py=y-r.top,v=new THREE.Vector3();let best=null,bd=1e9;const TT=matchMedia('(pointer:coarse)').matches?1.8:1,tryIt=(e,d,max)=>{if(ptsOnly&&e.t!=='pt'&&e.t!=='ctr')return;if(d<max*TT&&d<bd){best=e;bd=d;}},scr=p=>{v.copy(p).project(camera);return {x:(v.x*.5+.5)*r.width,y:(-.5*v.y+.5)*r.height};},segD=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/l)):0;return Math.hypot(px-a.x-t*dx,py-a.y-t*dy);};
  drawnObjects.forEach(obj=>{if(obj.visible===false)return;const m=sketchMetaForObject(obj),pts=obj.userData.controlPoints||[];if(!m||pts.length<2)return;const sp=pts.map(scr);
   if(m.type==='circle'||m.type==='arc'){const c=m.parameters&&Array.isArray(m.parameters.center)?scr(new THREE.Vector3(...m.parameters.center)):{x:sp.reduce((a,p)=>a+p.x,0)/sp.length,y:sp.reduce((a,p)=>a+p.y,0)/sp.length},n=m.type==='arc'?sp.length-1:sp.length;tryIt({t:'ctr',o:m.id},Math.hypot(px-c.x,py-c.y)-6,12);if(m.type==='arc'){[0,sp.length-1].forEach(i=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-sp[i].x,py-sp[i].y)-6,12));}let dm=1e9;for(let i=0;i<n;i++)dm=Math.min(dm,segD(sp[i],sp[(i+1)%sp.length]));tryIt({t:'circ',o:m.id},dm,14);return;}
   if(!['polyline','rect','line','polygon'].includes(m.type))return;
-  sp.forEach((p,i)=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-p.x,py-p.y)-6,12));const n=obj.userData.closed?sp.length:sp.length-1;for(let i=0;i<n;i++)tryIt({t:'seg',o:m.id,s:i},segD(sp[i],sp[(i+1)%sp.length]),14);});{const o3=scr(new THREE.Vector3(0,0,0));tryIt({t:'pt',o:'__origin',p:0},Math.hypot(px-o3.x,py-o3.y)-6,12);}return best;}
+  sp.forEach((p,i)=>tryIt({t:'pt',o:m.id,p:i},Math.hypot(px-p.x,py-p.y)-6,12));const n=obj.userData.closed?sp.length:sp.length-1;for(let i=0;i<n;i++)tryIt({t:'seg',o:m.id,s:i},segD(sp[i],sp[(i+1)%sp.length]),14);});
+ {const o3=scr(new THREE.Vector3(0,0,0));tryIt({t:'pt',o:'__origin',p:0},Math.hypot(px-o3.x,py-o3.y)-6,12);}return best;}
 function dimPlanePoint(x,y,ax){const r=renderer.domElement.getBoundingClientRect();ndc.set(((x-r.left)/r.width)*2-1,-((y-r.top)/r.height)*2+1);raycaster.setFromCamera(ndc,camera);const p=new THREE.Vector3();if(!raycaster.ray.intersectPlane(new THREE.Plane(ax.normal.clone(),0),p))return null;return {u:p.dot(ax.u),v:p.dot(ax.v)};}
 function dimDraftAt(x,y){if(!dimSel.length)return null;const {S}=dsBuild();if(!dimSel.every(e=>S.o[e.o]))return null;const ent=dimSel.map(e=>S.o[e.o]).find(o=>o.ax),ax=ent?ent.ax:dimFallbackAx(),L=dimPlanePoint(x,y,ax);return L?{S,L,d:dimMake(S,dimSel,L),ax}:null;}
 function dimPreview(x,y){const r=dimDraftAt(x,y);dimDraft=r&&r.d&&!r.d.err?r.d:null;drawDimHi();if(dimDraft)updateMeasureAt(dimText(dimDraft),'Toca para colocar',dimTo3(r.ax,r.L.u,r.L.v,.08));else hideMeasure();}
-function dimAdd(hit){const same=(a,b)=>a.t===b.t&&a.o===b.o&&a.p===b.p&&a.s===b.s,i=dimSel.findIndex(e=>same(e,hit));if(i>=0)dimSel.splice(i,1);else dimSel=dimSel.length>=2?[hit]:dimSel.concat(hit);
- const pl=e=>e.t==='pt'||e.t==='ctr';if(dimSel.length===2&&!(dimSel.every(pl)||dimSel.every(e=>e.t==='seg'))){dimSel=[hit];dimDraft=null;hideMeasure();drawDimHi();dimHint('Esa combinación no admite cota. Se tomó solo el último elemento.');return;}dimDraft=null;hideMeasure();drawDimHi();dimHintAuto();}
-// Una cota es redundante (de referencia) si su valor ya queda determinado por las demás restricciones.
-function dimRedundant(d){const {S,cons}=dsBuild(),ids=Object.keys(S.o).filter(k=>S.o[k].obj);if(!ids.length)return false;let sz=1;ids.forEach(id=>S.o[id].uv.forEach(p=>{sz=Math.max(sz,Math.abs(p.u),Math.abs(p.v));}));
- const T=dsClone(S);let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5;},dl=sz*2e-3;
- ids.forEach(id=>{const o=T.o[id];if(o.fixed)return;if(o.type==='arc'&&o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;[0,o.uv.length-1].forEach(i=>{o.uv[i].u+=rnd()*dl;o.uv[i].v+=rnd()*dl;});}else if(o.type==='circle'&&o.cen){const du=rnd()*dl,dv=rnd()*dl,k=1+rnd()*dl/sz,c0={u:o.cen.u,v:o.cen.v};o.uv.forEach(p=>{p.u=c0.u+(p.u-c0.u)*k+du;p.v=c0.v+(p.v-c0.v)*k+dv;});o.cen.u+=du;o.cen.v+=dv;}else{o.uv.forEach(p=>{p.u+=rnd()*dl;p.v+=rnd()*dl;});if(o.cen){o.cen.u+=rnd()*dl;o.cen.v+=rnd()*dl;}}});
- if(!dsSolve(T,cons,3000,1e-12))return false;return Math.abs(dimMeasure(T,d)-d.value)<(d.kind==='angle'?2e-3:2e-5*sz);}
-function dimPlace(x,y){const r=dimDraftAt(x,y);if(!r||!r.d){dimHintAuto();return;}if(r.d.err){dimHint(r.d.err);return;}if(dimRedundant(r.d))r.d.driven=true;dimensions.push(r.d);dimSel=[];dimDraft=null;hideMeasure();rebuildDims();drawDimHi();dimHintAuto();dimCommit();if(r.d.driven)dimHint('Cota de referencia: esa medida ya estaba definida');else openDimEditor(r.d.id);}
-function dimCommit(){saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();}
+// ---- Utilidades compartidas (antes repetidas en varios lugares) ----
+function clearPreview(){if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}}
+function clearLinePreview(){if(lineObject){scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}}
+function saveAndRecord(){saveViewportProject();recordDrawingHistory();}
+function commitDrawnObject(obj){scene.add(obj);drawnObjects.push(obj);arcPoints=[];refreshWorkspacePanels();document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';}
+function drawSnapSquare(c,half){const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(half),up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(half),pts=[c.clone().sub(right).sub(up),c.clone().add(right).sub(up),c.clone().add(right).add(up),c.clone().sub(right).add(up),c.clone().sub(right).sub(up)];snapVertexObject.geometry.setPositions(pts.flatMap(q=>[q.x,q.y,q.z]));snapVertexObject.computeLineDistances();snapVertexObject.visible=true;}
+function showDrawMeasure(p){const a=planeCoords(drawStart),b=planeCoords(p),dx=Math.abs(b.u-a.u),dz=Math.abs(b.v-a.v),distance=Math.hypot(dx,dz);
+  const anchor=planePoint((a.u+b.u)/2,(a.v+b.v)/2,.08);
+  if(activeTool==='rect'||activeTool==='rectCenter')updateMeasureAt('Ancho: '+fmt(dx*(activeTool==='rectCenter'?2:1))+' cm · Alto: '+fmt(dz*(activeTool==='rectCenter'?2:1))+' cm','Diagonal: '+fmt(distance*(activeTool==='rectCenter'?2:1))+' cm',anchor);
+  else if(activeTool==='circle')updateMeasureAt('Diámetro: '+fmt(distance*2)+' cm','Radio: '+fmt(distance)+' cm',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
+  else if(activeTool==='polygon')updateMeasureAt('Radio: '+fmt(distance)+' cm','Polígono regular · 6 lados',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
+  else if(activeTool==='ellipse')updateMeasureAt('Radio X: '+fmt(dx)+' cm','Radio Y: '+fmt(dz)+' cm',anchor);}
+function dimSquare(p){if(snapVertexObject&&camera)drawSnapSquare(p,dimPx()*7);}
+function dimInfer(x,y){const e=dimHit(x,y,true);dimCand=e;if(!e){if(snapVertexObject)snapVertexObject.visible=false;return null;}const {S}=dsBuild(),o=S.o[e.o];let p3;
+ if(e.o==='__origin')p3=new THREE.Vector3(0,0,0);else if(e.t==='ctr'){const c=dsPos(S,{o:e.o,p:'c'});p3=dimTo3(o.ax,c.u,c.v,o.obj.userData.controlPoints[0].dot(o.ax.normal));}else p3=o.obj.userData.controlPoints[e.p].clone();
+ dimSquare(p3);dimHint((e.o==='__origin'?'Origen':e.t==='ctr'?'Centro':o.type==='arc'?'Extremo':'Vértice')+' · suelta para seleccionar');return e;}
+function dimAdd(hit){const i=dimSel.findIndex(e=>dimSame(e,hit));if(i>=0)dimSel.splice(i,1);else if(dimComboOk(dimSel.concat([hit])))dimSel.push(hit);else{dimSel=[hit];dimDraft=null;hideMeasure();drawDimHi();dimHint('Esa combinación no admite cota. Se tomó solo el último elemento.');return;}dimDraft=null;hideMeasure();drawDimHi();dimHintAuto();}
+function dimPlace(x,y){const r=dimDraftAt(x,y);if(!r||!r.d){dimHintAuto();return;}if(r.d.err){dimHint(r.d.err);return;}const d=r.d;d.ref=dimRedundant(d);dimensions.push(d);dimSel=[];dimDraft=null;hideMeasure();rebuildDims();drawDimHi();dimCommit();if(d.ref)dimHint('Cota de referencia: la geometría ya estaba definida. Toca su valor para convertirla en cota.');else{dimHintAuto();openDimEditor(d.id);}}
+function dimCommit(){saveAndRecord();refreshWorkspacePanels();}
+function dimTrack(e){const a=lineGuideEvent(e);if(e.pointerType==='touch')positionTouchCursor(e);const v=dimInfer(a.clientX,a.clientY);if(dimSel.length&&!(v&&dimCanAdd(v)))dimPreview(a.clientX,a.clientY);else{if(dimDraft){dimDraft=null;hideMeasure();drawDimHi();}if(!v)dimHintAuto();}}
 function dimPointer(type,e){
- if(type==='down'){if(e.pointerType==='touch'){activeTouchPointers.add(e.pointerId);if(activeTouchPointers.size>1){dimDown=null;return;}}else if(e.button!==0)return;dimDown={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};return;}
- if(type==='move'){if(dimDown&&Math.hypot(e.clientX-dimDown.x,e.clientY-dimDown.y)>8)dimDown.moved=true;if(dimSel.length&&(e.pointerType!=='touch'||(dimDown&&dimDown.moved)))dimPreview(e.clientX,e.clientY);return;}
- activeTouchPointers.delete(e.pointerId);if(type==='cancel'){dimDown=null;return;}
- const dn=dimDown;dimDown=null;if(!dn||dn.id!==e.pointerId)return;const hit=dn.moved?null:dimHit(e.clientX,e.clientY);if(hit)dimAdd(hit);else if(dimSel.length)dimPlace(e.clientX,e.clientY);}
+ if(type==='down'){if(e.pointerType==='touch'){activeTouchPointers.add(e.pointerId);if(activeTouchPointers.size>1){dimDown=null;hideSnapFeedback();hideLineGuide();return;}}else if(e.button!==0)return;dimDown={id:e.pointerId};dimTrack(e);return;}
+ if(type==='move'){if(e.pointerType==='touch'&&(!dimDown||dimDown.id!==e.pointerId))return;dimTrack(e);return;}
+ activeTouchPointers.delete(e.pointerId);const dn=dimDown;dimDown=null;hideSnapFeedback();hideLineGuide();if(type==='cancel'||!dn||dn.id!==e.pointerId){dimHintAuto();return;}
+ const a=lineGuideEvent(e),hit=dimHit(a.clientX,a.clientY);if(hit&&(!dimSel.length||dimCanAdd(hit)))dimAdd(hit);else if(dimSel.length)dimPlace(a.clientX,a.clientY);else dimHintAuto();}
 function dimMigrate(){drawnObjects.forEach(obj=>{const m=sketchMetaForObject(obj);if(!m||!Array.isArray(m.dimensions)||!m.dimensions.length)return;m.dimensions.forEach(d=>{if(!d||d.enabled===false||!(d.value>0))return;if(d.type==='distance'&&Number.isInteger(d.a)&&Number.isInteger(d.b))dimensions.push({id:'d-m'+d.id,kind:'linear',a:{o:m.id,p:d.a},b:{o:m.id,p:d.b},mode:'aligned',off:dimScale()*3,sign:1,value:d.value});else if(d.type==='radius'||d.type==='diameter')dimensions.push({id:'d-m'+d.id,kind:d.type,o:m.id,ang:Math.PI/4,value:d.value});});m.dimensions=[];});}
-function dimPins(d){const {S}=dsBuild(),p=new Set(),add=r=>p.add(r.o+':'+r.p);if(d.kind==='linear')add(d.a);else if(d.kind==='angle')(dsSR(S,d.sa)||[]).forEach(add);return p;}
-const dimTitles={linear:'Cota lineal',diameter:'Cota de diámetro',radius:'Cota de radio',angle:'Cota de ángulo'};
+function dimPins(d){const {S}=dsBuild(),p=new Set(),add=r=>p.add(r.o+':'+r.p);if(d.kind==='linear')add(d.a);else if(d.kind==='angle'||d.kind==='lldist')(dsSR(S,d.sa)||[]).forEach(add);else if(d.kind==='pldist')(dsSR(S,d.s)||[]).forEach(add);else if(d.kind==='angle3'){add(d.v);add(d.a);}else if(d.kind==='alen')add({o:d.o,p:0});return p;}
 function closeDimEditor(){dimEditing=null;}
-async function openDimEditor(id){const d=dimensions.find(x=>x.id===id);if(!d||dimEditing)return;dimEditing=id;
- const res=await requestDimensionValue(dimTitles[d.kind]+(d.driven?' (referencia)':''),Math.round(d.value*100)/100,{angle:d.kind==='angle',readOnly:!!d.driven,actions:[{id:'toggle',label:d.driven?'Hacer conductora':'Hacer de referencia'},{id:'delete',label:'Eliminar cota'}]});dimEditing=null;
- if(res&&res.action==='delete'){dimensions=dimensions.filter(x=>x.id!==id);rebuildDims();drawDimHi();dimCommit();dimHint('Cota eliminada');return;}
- if(res&&res.action==='toggle'){if(d.driven){if(dimRedundant(d)){dimHint('No se puede: esa medida ya está definida y la cota sobredefiniría el croquis.');return;}d.driven=false;}else d.driven=true;rebuildDims();drawDimHi();dimCommit();dimHint(d.driven?'Cota de referencia':'Cota conductora');return;}
+async function openDimEditor(id){const d=dimensions.find(x=>x.id===id);if(!d||dimEditing)return;dimEditing=id;const res=await requestDimensionValue(dimTitles[d.kind]+(d.ref?' · referencia':''),Math.round(d.value*100)/100,{angle:isAngleKind(d.kind),actions:[...(d.ref?[]:[{id:'ref',label:'Hacer de referencia'}]),{id:'delete',label:'Eliminar cota'}]});dimEditing=null;
+ if(res&&res.action==='delete'){dimDelete(id);dimHint('Cota eliminada');return;}
+ if(res&&res.action==='ref'){d.ref=true;rebuildDims();drawDimHi();dimCommit();dimHint('Cota de referencia');return;}
  if(typeof res!=='number')return;
- const old=d.value;d.value=res;const r=solveAll(dimPins(d));if(!r.ok){d.value=old;dimHint(r.reason);return;}rebuildDims();drawDimHi();dimCommit();dimHint('Cota aplicada: '+dimText(d));}
+ const old={value:d.value,ref:d.ref};d.ref=false;d.value=res;const r=solveAll(dimPins(d));if(!r.ok){d.value=old.value;d.ref=old.ref;dimHint(old.ref?'Esa cota sobredefine el croquis.':r.reason);return;}rebuildDims();drawDimHi();dimCommit();dimHint('Cota aplicada: '+dimText(d));}
 function startSketchDimension(){setTool(activeTool==='dimension'?'select':'dimension');}
 function dimInit(){const $=id=>document.getElementById(id);window.addEventListener('nocturne-toggle-dimension',startSketchDimension);['radiusDimensionTool','diameterDimensionTool','linearDimensionTool'].forEach(id=>{const el=$(id);if(el)el.addEventListener('click',startSketchDimension);});}
+
 // Calculadora reutilizable (./dimension-input.mjs). Longitud en cm, ángulo en grados.
-// Uso en otras herramientas: requestNumber({title,kind:'length'|'angle'|'count',initial,min,max,integer,allowNegative}) -> número | null
+// Otras herramientas: requestNumber({title,kind:'length'|'angle'|'count',initial,min,max,integer,allowNegative}) -> número | null
 function requestDimensionValue(title,initial,opts={}){return requestNumber({...(opts.angle?{title,kind:'angle',initial,min:0,minExclusive:true,max:180,maxExclusive:true}:{title,kind:'length',initial,min:0,minExclusive:true}),actions:opts.actions,readOnly:opts.readOnly});}
 async function startViewport(){
  if(started){resize();animate();return;}
@@ -1297,11 +1350,11 @@ axesObject=new THREE.AxesHelper(65);scene.add(axesObject);
     dockSketchButton.title='Terminar '+layer.name+' · '+({XZ:'Suelo XZ',XY:'Frente XY',YZ:'Lado YZ'}[planeName]||planeName);
     dockSketchButton.querySelector('small').textContent='Terminar';
     document.getElementById('saveState').textContent=layer.name+' · '+({XZ:'Suelo XZ',XY:'Frente XY',YZ:'Lado YZ'}[planeName]||planeName);
-    refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();
+    refreshWorkspacePanels();saveAndRecord();
    }else{
     if(activeTool==='line')finishContinuousLine();
-    if(drawStart){drawStart=null;if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}}
-    if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+    if(drawStart){drawStart=null;clearPreview();}
+    clearPreview();
     arcPoints=[];
     const finished=sketchLayers.find(layer=>layer.id===activeSketchId);
     if(finished){finished.status='completed';finished.completedAt=new Date().toISOString();}
@@ -1312,7 +1365,7 @@ axesObject=new THREE.AxesHelper(65);scene.add(axesObject);
     dockSketchButton.title='Iniciar un croquis en el plano seleccionado';
     dockSketchButton.querySelector('small').textContent='Croquis';
     document.getElementById('saveState').textContent=finished?finished.name+' guardado':'Croquis terminado';
-    refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();
+    refreshWorkspacePanels();saveAndRecord();
    }
   };
   window.addEventListener('nocturne-toggle-sketch-mode',()=>setSketchMode(!sketchMode));
@@ -1364,8 +1417,7 @@ axesObject=new THREE.AxesHelper(65);scene.add(axesObject);
  }catch(err){if(raf){cancelAnimationFrame(raf);raf=0;}if(observer){observer.disconnect();observer=null;}if(controls){controls.dispose();controls=null;}if(renderer){const failedCanvas=renderer.domElement;if(failedCanvas&&failedCanvas.parentNode)failedCanvas.parentNode.removeChild(failedCanvas);renderer.dispose();renderer=null;}scene=null;camera=null;gridObject=null;axesObject=null;lineObject=null;previewObject=null;drawnObjects=[];linePoints=[];drawStart=null;started=false;errorText.textContent='No se pudo cargar Three.js o WebGL. Comprueba Internet y que tu navegador permita aceleración gráfica. Detalle: '+(err&&err.message?err.message:'error desconocido');errorBox.classList.add('show');console.error(err);}
 }
 function setTool(tool){
- if(tool!=='select'){pendingDimensionType=null;activeDimensionLabel=null;dimensionToolChosen=false;}else if(pendingDimensionType!==null){pendingDimensionType=null;}
- ['radiusDimensionTool','diameterDimensionTool','linearDimensionTool'].forEach(id=>{const button=document.getElementById(id);if(button){button.classList.remove('tool-active');button.setAttribute('aria-pressed','false');}});
+ ['radiusDimensionTool','diameterDimensionTool','linearDimensionTool'].forEach(id=>{const button=document.getElementById(id);if(button){button.classList.toggle('tool-active',tool==='dimension');button.setAttribute('aria-pressed',String(tool==='dimension'));}});
  if(activeTool==='line'&&tool!=='line')finishContinuousLine();
  if(touchStartTimer){clearTimeout(touchStartTimer);touchStartTimer=null;}patternEditState=null;touchPendingEvent=null;touchLineGuideActive=false;activeTouchPointers.clear();selectionTouchPointers.clear();selectionTouchMulti=false;pinchGesture=false;shapeTouchDragPointerId=null;selectionPointerDown=null;if(tool!=='select')setSelectedObject(null);lineDragStart=null;lineDragPointerId=null;lineDragMoved=false;lineGestureCreatedAnchor=false;hideLineGuide();hideSnapFeedback();
  if(drawStart){drawStart=null;if(previewObject){disposePreview(previewObject);previewObject=null;}}
@@ -1652,11 +1704,7 @@ function resolveSnap(event,raw){
   if(snapVertexObject){
    const depth=worldOrigin.clone().sub(ray.origin).dot(ray.direction);
    const size=worldPerPixelAt(depth>0?depth:1)*14,half=size*.5;
-   const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const corners=[worldOrigin.clone().sub(right).sub(up),worldOrigin.clone().add(right).sub(up),worldOrigin.clone().add(right).add(up),worldOrigin.clone().sub(right).add(up),worldOrigin.clone().sub(right).sub(up)];
-   snapVertexObject.geometry.setPositions(corners.flatMap(p=>[p.x,p.y,p.z]));
-   snapVertexObject.computeLineDistances();snapVertexObject.visible=true;
+   drawSnapSquare(worldOrigin,half);
   }
   if(snapMarkerEl)snapMarkerEl.style.display='none';
   if(edgeHighlightEl)edgeHighlightEl.style.display='none';
@@ -1771,11 +1819,7 @@ function resolveSnap(event,raw){
   if(snapVertexObject){
    const depth=nearestGlobalAxis.point.clone().sub(ray.origin).dot(ray.direction);
    const size=worldPerPixelAt(depth>0?depth:1)*13,half=size*.5,c=nearestGlobalAxis.point;
-   const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const corners=[c.clone().sub(right).sub(up),c.clone().add(right).sub(up),c.clone().add(right).add(up),c.clone().sub(right).add(up),c.clone().sub(right).sub(up)];
-   snapVertexObject.geometry.setPositions(corners.flatMap(p=>[p.x,p.y,p.z]));
-   snapVertexObject.computeLineDistances();snapVertexObject.visible=true;
+   drawSnapSquare(c,half);
   }
   if(snapEdgeObject)snapEdgeObject.visible=false;
   if(snapMarkerEl)snapMarkerEl.style.display='none';
@@ -1845,12 +1889,7 @@ function resolveSnap(event,raw){
   if(snapVertexObject){
    const size=worldPerPixelAt(nearestVertex.depth)*14;
    const c=nearestVertex.point,half=size*.5;
-   const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(half);
-   const corners=[c.clone().sub(right).sub(up),c.clone().add(right).sub(up),c.clone().add(right).add(up),c.clone().sub(right).add(up),c.clone().sub(right).sub(up)];
-   snapVertexObject.geometry.setPositions(corners.flatMap(p=>[p.x,p.y,p.z]));
-   snapVertexObject.computeLineDistances();
-   snapVertexObject.visible=true;
+   drawSnapSquare(c,half);
   }
   if(snapMarkerEl)snapMarkerEl.style.display='none';
   if(edgeHighlightEl)edgeHighlightEl.style.display='none';
@@ -1965,11 +2004,11 @@ function beginSketch(event){
   if(activeTouchPointers.size>=2){
    pinchGesture=true;touchLineGuideActive=false;hideLineGuide();hideSnapFeedback();touchPendingEvent=null;
    if(touchStartTimer){clearTimeout(touchStartTimer);touchStartTimer=null;}
-   if(lineGestureCreatedAnchor){linePoints=[];if(lineObject){scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}}
+   if(lineGestureCreatedAnchor){linePoints=[];clearLinePreview();}
    else if(lineObject&&linePoints.length>1)updateFatStroke(lineObject,linePoints);
    lineGestureCreatedAnchor=false;lineDragStart=null;lineDragPointerId=null;lineDragMoved=false;shapeTouchDragPointerId=null;
    drawStart=null;
-   if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+   clearPreview();
    return;
   }
   if(pinchGesture)return;
@@ -2043,14 +2082,9 @@ function moveSketch(event){
  if(event.pointerType==='touch'&&(activeTool==='rect'||activeTool==='rectCenter'||activeTool==='circle'||activeTool==='polygon'||activeTool==='ellipse')&&shapeTouchDragPointerId===event.pointerId&&drawStart){
   const p=pointForSketch(event);if(!p)return;
   positionTouchCursor(event);
-  if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+  clearPreview();
   previewObject=makeShape(activeTool,drawStart,p,true);if(previewObject)scene.add(previewObject);
-  const a=planeCoords(drawStart),b=planeCoords(p),dx=Math.abs(b.u-a.u),dz=Math.abs(b.v-a.v),distance=Math.hypot(dx,dz);
-  const anchor=planePoint((a.u+b.u)/2,(a.v+b.v)/2,.08);
-  if(activeTool==='rect'||activeTool==='rectCenter')updateMeasureAt('Ancho: '+fmt(dx*(activeTool==='rectCenter'?2:1))+' cm · Alto: '+fmt(dz*(activeTool==='rectCenter'?2:1))+' cm','Diagonal: '+fmt(distance*(activeTool==='rectCenter'?2:1))+' cm',anchor);
-  else if(activeTool==='circle')updateMeasureAt('Diámetro: '+fmt(distance*2)+' cm','Radio: '+fmt(distance)+' cm',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
-  else if(activeTool==='polygon')updateMeasureAt('Radio: '+fmt(distance)+' cm','Polígono regular · 6 lados',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
-  else if(activeTool==='ellipse')updateMeasureAt('Radio X: '+fmt(dx)+' cm','Radio Y: '+fmt(dz)+' cm',anchor);
+  showDrawMeasure(p);
   event.preventDefault();return;
  }
  if(event.pointerType==='touch'&&(activeTool==='rect'||activeTool==='rectCenter'||activeTool==='circle'||activeTool==='polygon'||activeTool==='ellipse')&&touchPendingEvent&&touchPendingEvent.pointerId===event.pointerId&&!drawStart){touchPendingEvent.clientX=event.clientX;touchPendingEvent.clientY=event.clientY;if(touchLineGuideActive)updateLineStartGuide(event);return;}
@@ -2062,29 +2096,24 @@ function moveSketch(event){
  else if(event.pointerType==='touch'&&touchLineGuideActive){updateLineStartGuide(event);return;}
  else if(event.pointerType==='touch'&&touchPendingEvent&&(activeTool==='arc'||activeTool==='circle3'||activeTool==='slot'||activeTool==='bezier')){
   touchPendingEvent.clientX=event.clientX;touchPendingEvent.clientY=event.clientY;positionTouchCursor(event);
-  if(arcPoints.length>=2){const arcEnd=pointForSketch(event);if(arcEnd){if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}previewObject=activeTool==='circle3'?makeCircleThreePointShape(arcPoints[0],arcPoints[1],arcEnd,true):activeTool==='slot'?makeSlotShape(arcPoints[0],arcPoints[1],arcEnd,true):activeTool==='bezier'?makeBezierShape(arcPoints[0],arcPoints[1],arcEnd,true):makeArcShape(arcPoints[0],arcPoints[1],arcEnd,true);if(previewObject)scene.add(previewObject);updateMeasureAt(activeTool==='circle3'?'Círculo · 3 puntos':activeTool==='slot'?'Ranura · ancho':activeTool==='bezier'?'Bézier · 3 puntos':'Arco · 3 puntos','Define el tercer punto',arcEnd.clone().addScaledVector(workPlanes[activePlane].normal,.08));}}
+  if(arcPoints.length>=2){const arcEnd=pointForSketch(event);if(arcEnd){clearPreview();previewObject=activeTool==='circle3'?makeCircleThreePointShape(arcPoints[0],arcPoints[1],arcEnd,true):activeTool==='slot'?makeSlotShape(arcPoints[0],arcPoints[1],arcEnd,true):activeTool==='bezier'?makeBezierShape(arcPoints[0],arcPoints[1],arcEnd,true):makeArcShape(arcPoints[0],arcPoints[1],arcEnd,true);if(previewObject)scene.add(previewObject);updateMeasureAt(activeTool==='circle3'?'Círculo · 3 puntos':activeTool==='slot'?'Ranura · ancho':activeTool==='bezier'?'Bézier · 3 puntos':'Arco · 3 puntos','Define el tercer punto',arcEnd.clone().addScaledVector(workPlanes[activePlane].normal,.08));}}
   return;
  }
  else if(event.pointerType==='touch'&&touchPendingEvent){touchPendingEvent.clientX=event.clientX;touchPendingEvent.clientY=event.clientY;return;}
  const p=pointForSketch(event);if(!p)return;
  
- if((activeTool==='arc'||activeTool==='circle3'||activeTool==='slot'||activeTool==='bezier')&&arcPoints.length>=2){if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}previewObject=activeTool==='circle3'?makeCircleThreePointShape(arcPoints[0],arcPoints[1],p,true):activeTool==='slot'?makeSlotShape(arcPoints[0],arcPoints[1],p,true):activeTool==='bezier'?makeBezierShape(arcPoints[0],arcPoints[1],p,true):makeArcShape(arcPoints[0],arcPoints[1],p,true);if(previewObject)scene.add(previewObject);updateMeasureAt(activeTool==='circle3'?'Círculo · 3 puntos':activeTool==='slot'?'Ranura · ancho':activeTool==='bezier'?'Bézier · 3 puntos':'Arco · 3 puntos','Define el tercer punto',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));return;}
+ if((activeTool==='arc'||activeTool==='circle3'||activeTool==='slot'||activeTool==='bezier')&&arcPoints.length>=2){clearPreview();previewObject=activeTool==='circle3'?makeCircleThreePointShape(arcPoints[0],arcPoints[1],p,true):activeTool==='slot'?makeSlotShape(arcPoints[0],arcPoints[1],p,true):activeTool==='bezier'?makeBezierShape(arcPoints[0],arcPoints[1],p,true):makeArcShape(arcPoints[0],arcPoints[1],p,true);if(previewObject)scene.add(previewObject);updateMeasureAt(activeTool==='circle3'?'Círculo · 3 puntos':activeTool==='slot'?'Ranura · ancho':activeTool==='bezier'?'Bézier · 3 puntos':'Arco · 3 puntos','Define el tercer punto',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));return;}
  if(activeTool==='line'&&linePoints.length){
   if(lineDragStart&&lineDragPointerId===event.pointerId&&p.distanceTo(lineDragStart)>.02)lineDragMoved=true;
   updateContinuousLine(p);return;
  }
  if(!drawStart)return;
- if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+ clearPreview();
  previewObject=makeShape(activeTool,drawStart,p,true);if(previewObject)scene.add(previewObject);
- const a=planeCoords(drawStart),b=planeCoords(p),dx=Math.abs(b.u-a.u),dz=Math.abs(b.v-a.v),distance=Math.hypot(dx,dz);
- const anchor=planePoint((a.u+b.u)/2,(a.v+b.v)/2,.08);
- if(activeTool==='rect'||activeTool==='rectCenter')updateMeasureAt('Ancho: '+fmt(dx*(activeTool==='rectCenter'?2:1))+' cm · Alto: '+fmt(dz*(activeTool==='rectCenter'?2:1))+' cm','Diagonal: '+fmt(distance*(activeTool==='rectCenter'?2:1))+' cm',anchor);
- else if(activeTool==='circle')updateMeasureAt('Diámetro: '+fmt(distance*2)+' cm','Radio: '+fmt(distance)+' cm',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
- else if(activeTool==='polygon')updateMeasureAt('Radio: '+fmt(distance)+' cm','Polígono regular · 6 lados',p.clone().addScaledVector(workPlanes[activePlane].normal,.08));
- else if(activeTool==='ellipse')updateMeasureAt('Radio X: '+fmt(dx)+' cm','Radio Y: '+fmt(dz)+' cm',anchor);
+ showDrawMeasure(p);
 }
 function cancelLineGesture(){
- if(lineGestureCreatedAnchor){linePoints=[];if(lineObject){scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}}
+ if(lineGestureCreatedAnchor){linePoints=[];clearLinePreview();}
  else if(lineObject){if(linePoints.length>1)updateFatStroke(lineObject,linePoints);else{scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}}
  lineGestureCreatedAnchor=false;lineDragStart=null;lineDragPointerId=null;lineDragMoved=false;
 }
@@ -2102,7 +2131,7 @@ function cancelSketch(event){
   touchPendingEvent=null;touchLineGuideActive=false;
   if(activeTouchPointers.size===0){cancelLineGesture();pinchGesture=false;}
  }else if(lineDragPointerId===event.pointerId){cancelLineGesture();}
- if(drawStart){drawStart=null;if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}}
+ if(drawStart){drawStart=null;clearPreview();}
 }
 function finalizeShapeAtPoint(p){
  if(!drawStart)return false;
@@ -2115,7 +2144,7 @@ function finalizeShapeAtPoint(p){
  scene.add(obj);drawnObjects.push(obj);refreshWorkspacePanels();document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';
  const a=planeCoords(start),b=planeCoords(end),dx=Math.abs(b.u-a.u),dz=Math.abs(b.v-a.v),d=Math.hypot(dx,dz),anchor=planePoint((a.u+b.u)/2,(a.v+b.v)/2,.08);
  updateMeasureAt(activeTool==='rect'||activeTool==='rectCenter'?'Ancho: '+fmt(dx*(activeTool==='rectCenter'?2:1))+' cm · Alto: '+fmt(dz*(activeTool==='rectCenter'?2:1))+' cm':activeTool==='ellipse'?'Radio X: '+fmt(dx)+' cm':'Diámetro: '+fmt(d*2)+' cm',activeTool==='rect'||activeTool==='rectCenter'?'Pieza creada':activeTool==='ellipse'?'Radio Y: '+fmt(dz)+' cm':activeTool==='polygon'?'Polígono regular · 6 lados':'Radio: '+fmt(d)+' cm',anchor);
- saveViewportProject();recordDrawingHistory();return true;
+ saveAndRecord();return true;
 }
 function finishSketch(event){
  if(activeTool==='dimension'){dimPointer('up',event);return;}
@@ -2146,7 +2175,7 @@ function finishSketch(event){
   if(activeTool==='line'&&linePoints.length===0&&touchPendingEvent&&touchPendingEvent.pointerId===event.pointerId&&!pinchGesture){
    if(touchStartTimer){clearTimeout(touchStartTimer);touchStartTimer=null;}
    const p=updateLineStartGuide(event)||pointForSketch(event,true)||pointForSketch(touchPendingEvent,true);
-   if(p){linePoints=[p.clone()];saveViewportProject();recordDrawingHistory();}
+   if(p){linePoints=[p.clone()];saveAndRecord();}
    activeTouchPointers.delete(event.pointerId);touchPendingEvent=null;touchLineGuideActive=false;
    hideSnapFeedback();hideLineGuide();return;
   }
@@ -2185,9 +2214,9 @@ function finishSketch(event){
    if(linePoints.length===0)linePoints=[lineDragStart.clone()];
    if(p.distanceTo(linePoints[linePoints.length-1])>.02)linePoints.push(p.clone());
    if(lineObject)updateFatStroke(lineObject,linePoints);
-   saveViewportProject();recordDrawingHistory();
+   saveAndRecord();
   }else if(lineGestureCreatedAnchor){
-   linePoints=[];if(lineObject){scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}
+   linePoints=[];clearLinePreview();
   }else if(lineObject&&linePoints.length>1){updateFatStroke(lineObject,linePoints);}
   lineDragStart=null;lineDragPointerId=null;lineDragMoved=false;lineGestureCreatedAnchor=false;
   hideSnapFeedback();hideLineGuide();return;
@@ -2244,7 +2273,7 @@ function trimSegmentAtScreen(clientX,clientY){
  const objects=replacements.map(part=>{const obj=makeFatStroke(part,color,1,false);if(obj){obj.userData.sketch=createSketchDefinition('polyline',part,meta.plane||activePlane,{...(meta.parameters||{}),trimmed:true,operation:closed?'closed-profile-trim':'intersection-trim',sourceType:meta.type,sourceId:meta.id||null});obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;}return obj;}).filter(Boolean);
  if(!objects.length)return false;
  scene.remove(target);disposePreview(target);drawnObjects=drawnObjects.filter(o=>o!==target);objects.forEach(obj=>{scene.add(obj);drawnObjects.push(obj);});
- setSelectedObject(null);refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();document.getElementById('saveState').textContent=closed?'Perfil cerrado recortado':'Tramo entre intersecciones recortado';return true;
+ setSelectedObject(null);refreshWorkspacePanels();saveAndRecord();document.getElementById('saveState').textContent=closed?'Perfil cerrado recortado':'Tramo entre intersecciones recortado';return true;
 }
 function splitSelectedAtScreen(clientX,clientY){
   if(!camera)return false;
@@ -2287,7 +2316,7 @@ function splitSelectedAtScreen(clientX,clientY){
   scene.remove(target);disposePreview(target);drawnObjects=drawnObjects.filter(obj=>obj!==target);
   scene.add(first,second);drawnObjects.push(first,second);setSelectedObject(first);
   document.getElementById('saveState').textContent='Geometría dividida en dos partes';
-  refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();return true;
+  refreshWorkspacePanels();saveAndRecord();return true;
 }
 async function offsetSelectedAtScreen(clientX,clientY){
   if(!camera)return false;
@@ -2322,10 +2351,10 @@ async function offsetSelectedAtScreen(clientX,clientY){
   obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;
   scene.add(obj);drawnObjects.push(obj);setSelectedObject(obj);
   document.getElementById('saveState').textContent='Equidistancia creada · '+fmt(distance)+' cm';
-  refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();return true;
+  refreshWorkspacePanels();saveAndRecord();return true;
 }
 
-async function cornerEditAtScreen(mode,clientX,clientY){if(!camera||!renderer)return false;const picked=findSelectableObject(clientX,clientY);if(!picked)return false;const meta=sketchMetaForObject(picked),raw=picked.userData.controlPoints||[],closed=!!picked.userData.closed,points=closed&&raw.length>2&&raw[0].distanceTo(raw[raw.length-1])<.001?raw.slice(0,-1):raw;if(points.length<3)return false;if(meta&&meta.plane&&meta.plane!==activePlane)return false;const plane=workPlanes[activePlane],origin=new THREE.Vector3();picked.updateWorldMatrix(true,false);const world=points.map(p=>picked.localToWorld(p.clone()));if(world.some(p=>Math.abs(p.clone().sub(origin).dot(plane.normal))>.05))return false;camera.updateMatrixWorld(true);const rect=renderer.domElement.getBoundingClientRect(),px=clientX-rect.left,py=clientY-rect.top,projected=new THREE.Vector3();let vertexIndex=-1,best=24;points.forEach((p,i)=>{projected.copy(p);picked.localToWorld(projected);projected.project(camera);const x=(projected.x*.5+.5)*rect.width,y=(-projected.y*.5+.5)*rect.height,d=Math.hypot(px-x,py-y);if(projected.z>=-1&&projected.z<=1&&d<best){best=d;vertexIndex=i;}});if(vertexIndex<0)return false;const value=await requestNumber({title:mode==='fillet'?'Radio de redondeo':'Distancia de chaflán',kind:'length',initial:1,min:.001,minExclusive:true});if(value===null)return true;const uv=world.map(p=>{const c=planeCoords(p);return{u:c.u,v:c.v};}),result=mode==='fillet'?filletPolylineVertex(uv,vertexIndex,value,closed,10):chamferPolylineVertex(uv,vertexIndex,value,closed);if(!result||result.length<(closed?3:2)||result.some(p=>!Number.isFinite(p.u)||!Number.isFinite(p.v)))return false;const vectors=result.map(p=>planePoint(p.u,p.v)),edgeCount=closed?vectors.length:vectors.length-1;for(let i=0;i<edgeCount;i++)for(let j=i+2;j<edgeCount;j++){if(closed&&i===0&&j===edgeCount-1)continue;if(intersectSegments2D(planeCoords(vectors[i]),planeCoords(vectors[(i+1)%vectors.length]),planeCoords(vectors[j]),planeCoords(vectors[(j+1)%vectors.length])))return false;}const color=picked.userData.selectionOriginalColor!==undefined?picked.userData.selectionOriginalColor:(picked.material&&picked.material.color?picked.material.color.getHex():0xe5efff),obj=makeFatStroke(vectors,color,1,closed);if(!obj)return false;obj.userData.sketch=createSketchDefinition('polyline',vectors,meta.plane||activePlane,{...(meta.parameters||{}),operation:mode,value,sourceType:meta.type,sourceId:meta.id||null,cornerIndex:vertexIndex});obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;scene.remove(picked);disposePreview(picked);drawnObjects=drawnObjects.filter(item=>item!==picked);scene.add(obj);drawnObjects.push(obj);setSelectedObject(obj);document.getElementById('saveState').textContent=(mode==='fillet'?'Redondeo':'Chaflán')+' aplicado · '+fmt(value)+' cm';refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();return true;}
+async function cornerEditAtScreen(mode,clientX,clientY){if(!camera||!renderer)return false;const picked=findSelectableObject(clientX,clientY);if(!picked)return false;const meta=sketchMetaForObject(picked),raw=picked.userData.controlPoints||[],closed=!!picked.userData.closed,points=closed&&raw.length>2&&raw[0].distanceTo(raw[raw.length-1])<.001?raw.slice(0,-1):raw;if(points.length<3)return false;if(meta&&meta.plane&&meta.plane!==activePlane)return false;const plane=workPlanes[activePlane],origin=new THREE.Vector3();picked.updateWorldMatrix(true,false);const world=points.map(p=>picked.localToWorld(p.clone()));if(world.some(p=>Math.abs(p.clone().sub(origin).dot(plane.normal))>.05))return false;camera.updateMatrixWorld(true);const rect=renderer.domElement.getBoundingClientRect(),px=clientX-rect.left,py=clientY-rect.top,projected=new THREE.Vector3();let vertexIndex=-1,best=24;points.forEach((p,i)=>{projected.copy(p);picked.localToWorld(projected);projected.project(camera);const x=(projected.x*.5+.5)*rect.width,y=(-projected.y*.5+.5)*rect.height,d=Math.hypot(px-x,py-y);if(projected.z>=-1&&projected.z<=1&&d<best){best=d;vertexIndex=i;}});if(vertexIndex<0)return false;const value=await requestNumber({title:mode==='fillet'?'Radio de redondeo':'Distancia de chaflán',kind:'length',initial:1,min:.001,minExclusive:true});if(value===null)return true;const uv=world.map(p=>{const c=planeCoords(p);return{u:c.u,v:c.v};}),result=mode==='fillet'?filletPolylineVertex(uv,vertexIndex,value,closed,10):chamferPolylineVertex(uv,vertexIndex,value,closed);if(!result||result.length<(closed?3:2)||result.some(p=>!Number.isFinite(p.u)||!Number.isFinite(p.v)))return false;const vectors=result.map(p=>planePoint(p.u,p.v)),edgeCount=closed?vectors.length:vectors.length-1;for(let i=0;i<edgeCount;i++)for(let j=i+2;j<edgeCount;j++){if(closed&&i===0&&j===edgeCount-1)continue;if(intersectSegments2D(planeCoords(vectors[i]),planeCoords(vectors[(i+1)%vectors.length]),planeCoords(vectors[j]),planeCoords(vectors[(j+1)%vectors.length])))return false;}const color=picked.userData.selectionOriginalColor!==undefined?picked.userData.selectionOriginalColor:(picked.material&&picked.material.color?picked.material.color.getHex():0xe5efff),obj=makeFatStroke(vectors,color,1,closed);if(!obj)return false;obj.userData.sketch=createSketchDefinition('polyline',vectors,meta.plane||activePlane,{...(meta.parameters||{}),operation:mode,value,sourceType:meta.type,sourceId:meta.id||null,cornerIndex:vertexIndex});obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;scene.remove(picked);disposePreview(picked);drawnObjects=drawnObjects.filter(item=>item!==picked);scene.add(obj);drawnObjects.push(obj);setSelectedObject(obj);document.getElementById('saveState').textContent=(mode==='fillet'?'Redondeo':'Chaflán')+' aplicado · '+fmt(value)+' cm';refreshWorkspacePanels();saveAndRecord();return true;}
 
 async function patternToolPoint(mode,point,event){
  if(!patternEditState){const source=findSelectableObject(event.clientX,event.clientY);if(!source)return false;const meta=sketchMetaForObject(source),raw=source.userData.controlPoints||[],closed=!!source.userData.closed,points=closed&&raw.length>2&&raw[0].distanceTo(raw[raw.length-1])<.001?raw.slice(0,-1):raw;if(points.length<(closed?3:2))return false;if(meta&&meta.plane&&meta.plane!==activePlane)return false;source.updateWorldMatrix(true,false);const world=points.map(p=>source.localToWorld(p.clone())),plane=workPlanes[activePlane],origin=new THREE.Vector3();if(world.some(p=>Math.abs(p.clone().sub(origin).dot(plane.normal))>.05))return false;const uv=world.map(p=>{const q=planeCoords(p);return{u:q.u,v:q.v};});patternEditState={mode,source,meta,closed,uv,stage:0};document.getElementById('saveState').textContent=mode==='mirror'?'Simetría: marca el primer punto del eje':mode==='linearPattern'?'Patrón lineal: marca la dirección y separación':'Patrón circular: marca el centro';return true;}
@@ -2337,7 +2366,7 @@ async function patternToolPoint(mode,point,event){
  else{const count=await requestNumber({title:'Instancias (con la original)',kind:'count',initial:6,integer:true,min:2,max:100});if(count===null){patternEditState=null;return true;}copies=circularPattern(state.uv,q,count).slice(1);}
  const source=state.source,meta=state.meta,color=source.userData.selectionOriginalColor!==undefined?source.userData.selectionOriginalColor:(source.material&&source.material.color?source.material.color.getHex():0xe5efff),created=[];
  for(let i=0;i<copies.length;i++){const vectors=copies[i].map(p=>planePoint(p.u,p.v));if(vectors.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||!Number.isFinite(p.z)))continue;const obj=makeFatStroke(vectors,color,1,state.closed);if(!obj)continue;obj.userData.sketch=createSketchDefinition('polyline',vectors,meta.plane||activePlane,{...(meta.parameters||{}),operation:mode,patternIndex:i+1,sourceId:meta.id||null,sourceType:meta.type});obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;created.push(obj);}
- patternEditState=null;if(!created.length)return false;created.forEach(obj=>{scene.add(obj);drawnObjects.push(obj);});setSelectedObject(created[created.length-1]);document.getElementById('saveState').textContent=(mode==='mirror'?'Simetría creada':mode==='linearPattern'?'Patrón lineal creado':'Patrón circular creado')+' · '+created.length+' copia(s)';refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();return true;
+ patternEditState=null;if(!created.length)return false;created.forEach(obj=>{scene.add(obj);drawnObjects.push(obj);});setSelectedObject(created[created.length-1]);document.getElementById('saveState').textContent=(mode==='mirror'?'Simetría creada':mode==='linearPattern'?'Patrón lineal creado':'Patrón circular creado')+' · '+created.length+' copia(s)';refreshWorkspacePanels();saveAndRecord();return true;
 }
 
 function extendEndpointAtScreen(clientX,clientY){
@@ -2358,7 +2387,7 @@ function extendEndpointAtScreen(clientX,clientY){
  const updated=pts.map(p=>p.clone());if(atStart)updated.unshift(intersection);else updated.push(intersection);
  const color=target.userData.selectionOriginalColor!==undefined?target.userData.selectionOriginalColor:(target.material&&target.material.color?target.material.color.getHex():0xe5efff),obj=makeFatStroke(updated,color,1,false);if(!obj)return false;
  obj.userData.sketch=createSketchDefinition('polyline',updated,meta.plane||activePlane,{...(meta.parameters||{}),extended:true,operation:'intersection-extend',sourceType:meta.type,sourceId:meta.id||null});obj.userData.sketch.sketchId=meta.sketchId||activeSketchId||null;
- scene.remove(target);disposePreview(target);drawnObjects=drawnObjects.filter(o=>o!==target);scene.add(obj);drawnObjects.push(obj);setSelectedObject(obj);refreshWorkspacePanels();saveViewportProject();recordDrawingHistory();document.getElementById('saveState').textContent='Extremo extendido hasta la intersección';return true;
+ scene.remove(target);disposePreview(target);drawnObjects=drawnObjects.filter(o=>o!==target);scene.add(obj);drawnObjects.push(obj);setSelectedObject(obj);refreshWorkspacePanels();saveAndRecord();document.getElementById('saveState').textContent='Extremo extendido hasta la intersección';return true;
 }
 function findSelectableObject(clientX,clientY,pointerType='mouse'){
  if(!camera||!drawnObjects.length)return null;
@@ -2402,7 +2431,7 @@ function refreshWorkspacePanels(){
  const projectName=document.getElementById('documentTitle')?.textContent||'Proyecto';
  const treeName=document.getElementById('treeProjectName');if(treeName)treeName.textContent=projectName;
  const count=document.getElementById('inspectorCount');if(count)count.textContent=String(drawnObjects.length);
- const tool=document.getElementById('inspectorTool');if(tool)tool.textContent=(activeDimensionLabel|| (pendingDimensionType!==null?(pendingDimensionType==='distance'?'Cota lineal':pendingDimensionType==='radius'?'Cota de radio':pendingDimensionType==='diameter'?'Cota de diámetro':'Cota'):({select:'Seleccionar',line:'Línea',rect:'Rectángulo',circle:'Círculo',polygon:'Polígono',ellipse:'Elipse',arc:'Arco de 3 puntos',slot:'Ranura',bezier:'Bézier',trim:'Recortar',extend:'Extender',split:'Partir',offset:'Equidistancia',fillet:'Redondeo',chamfer:'Chaflán',mirror:'Simetría',linearPattern:'Patrón lineal',circularPattern:'Patrón circular'}[activeTool]||activeTool)));
+ const tool=document.getElementById('inspectorTool');if(tool)tool.textContent=({dimension:'Cota',select:'Seleccionar',line:'Línea',rect:'Rectángulo',circle:'Círculo',polygon:'Polígono',ellipse:'Elipse',arc:'Arco de 3 puntos',slot:'Ranura',bezier:'Bézier',trim:'Recortar',extend:'Extender',split:'Partir',offset:'Equidistancia',fillet:'Redondeo',chamfer:'Chaflán',mirror:'Simetría',linearPattern:'Patrón lineal',circularPattern:'Patrón circular'}[activeTool]||activeTool);
  const plane=document.getElementById('inspectorPlane');if(plane)plane.textContent=({VIEW:'Vista',XZ:'Suelo · XZ',XY:'Frente · XY',YZ:'Lado · YZ'}[activePlane]||activePlane);
  const selection=document.getElementById('inspectorSelection');
  if(selection){
@@ -2435,7 +2464,7 @@ function refreshWorkspacePanels(){
   layerVisibility.addEventListener('click',event=>{
    event.stopPropagation();layer.visible=layer.visible===false;
    drawnObjects.filter(obj=>sketchMetaForObject(obj).sketchId===layer.id).forEach(obj=>{obj.visible=layer.visible&&obj.userData.layerVisible!==false;});
-   saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();
+   saveAndRecord();refreshWorkspacePanels();
   });
   header.append(selectLayer,layerVisibility);section.appendChild(header);
   const children=document.createElement('div');children.className='tree-children tree-indent';
@@ -2452,7 +2481,7 @@ function refreshWorkspacePanels(){
    const objectVisibility=document.createElement('button');objectVisibility.type='button';objectVisibility.className='tree-visibility tree-visibility-object';objectVisibility.textContent=obj.userData.layerVisible===false?'◌':'◉';objectVisibility.title=obj.userData.layerVisible===false?'Mostrar elemento':'Ocultar elemento';objectVisibility.setAttribute('aria-label',objectVisibility.title);
    objectVisibility.addEventListener('click',event=>{
     event.stopPropagation();obj.userData.layerVisible=obj.userData.layerVisible===false;obj.visible=layer.visible!==false&&obj.userData.layerVisible;
-    saveViewportProject();recordDrawingHistory();refreshWorkspacePanels();
+    saveAndRecord();refreshWorkspacePanels();
    });
    row.append(selectObject,objectVisibility);children.appendChild(row);
   });
@@ -2500,14 +2529,14 @@ function updateContinuousLine(cursor,fromPoint){
 function finishContinuousLine(){if(lineObject&&linePoints.length>1){updateFatStroke(lineObject,linePoints);const lineMeta=createSketchDefinition('polyline',linePoints,activePlane,{segmentCount:linePoints.length-1});lineMeta.parametricModel=buildParametricSketchModel(lineMeta,linePoints);lineObject.userData.sketch=lineMeta;drawnObjects.push(lineObject);refreshWorkspacePanels();document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';}else if(lineObject){scene.remove(lineObject);disposePreview(lineObject);}lineObject=null;linePoints=[];hideMeasure();saveViewportProject();commitDrawingHistory();}
 function addArcPoint(point){
  if(!point)return false;
- if(arcPoints.length<2){arcPoints.push(point.clone());const status=arcPoints.length===1?'Arco: punto inicial fijado':'Arco: punto de curva fijado · marca el final';document.getElementById('saveState').textContent=status;hideMeasure();saveViewportProject();recordDrawingHistory();return true;}
+ if(arcPoints.length<2){arcPoints.push(point.clone());const status=arcPoints.length===1?'Arco: punto inicial fijado':'Arco: punto de curva fijado · marca el final';document.getElementById('saveState').textContent=status;hideMeasure();saveAndRecord();return true;}
  const start=arcPoints[0],through=arcPoints[1],end=point.clone();
- if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+ clearPreview();
  const obj=makeArcShape(start,through,end,false);
  if(!obj){document.getElementById('saveState').textContent='Arco inválido · los tres puntos no pueden estar alineados';return false;}
  const pts=obj.userData.controlPoints||[];const arcMeta=createSketchDefinition('arc',pts,activePlane,{start:[start.x,start.y,start.z],through:[through.x,through.y,through.z],end:[end.x,end.y,end.z]});arcMeta.parametricModel=buildParametricSketchModel(arcMeta,pts);obj.userData.sketch=arcMeta;
- scene.add(obj);drawnObjects.push(obj);arcPoints=[];refreshWorkspacePanels();document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';
- const a=planeCoords(start),b=planeCoords(through),c=planeCoords(end);updateMeasureAt('Arco de 3 puntos','Inicio · curva · final',planePoint((a.u+b.u+c.u)/3,(a.v+b.v+c.v)/3,.08));saveViewportProject();recordDrawingHistory();return true;
+ commitDrawnObject(obj);
+ const a=planeCoords(start),b=planeCoords(through),c=planeCoords(end);updateMeasureAt('Arco de 3 puntos','Inicio · curva · final',planePoint((a.u+b.u+c.u)/3,(a.v+b.v+c.v)/3,.08));saveAndRecord();return true;
 }
 function makeCircleThreePointShape(first,second,third,preview){
  const a=planeCoords(first),b=planeCoords(second),c=planeCoords(third);
@@ -2519,9 +2548,9 @@ function makeCircleThreePointShape(first,second,third,preview){
 }
 function addCircleThreePoint(point){
  if(!point)return false;
- if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Círculo: primer punto fijado':'Círculo: segundo punto fijado · marca el tercero';hideMeasure();saveViewportProject();recordDrawingHistory();return true;}
+ if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Círculo: primer punto fijado':'Círculo: segundo punto fijado · marca el tercero';hideMeasure();saveAndRecord();return true;}
  const first=arcPoints[0],second=arcPoints[1],third=point.clone();
- if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+ clearPreview();
  const obj=makeCircleThreePointShape(first,second,third,false);
  if(!obj){document.getElementById('saveState').textContent='Círculo inválido · los tres puntos no pueden estar alineados';return false;}
  const circle=circleThroughThreePoints(planeCoords(first),planeCoords(second),planeCoords(third));
@@ -2529,8 +2558,8 @@ function addCircleThreePoint(point){
  const pts=obj.userData.controlPoints||[];
  const meta=createSketchDefinition('circle',pts,activePlane,{center:[center.x,center.y,center.z],radius:circle.radius,constructionPoints:[first.toArray(),second.toArray(),third.toArray()]});
  meta.parametricModel=buildParametricSketchModel(meta,pts);obj.userData.sketch=meta;
- scene.add(obj);drawnObjects.push(obj);arcPoints=[];refreshWorkspacePanels();document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';
- updateMeasureAt('Círculo por 3 puntos','Radio: '+fmt(circle.radius)+' cm',center.clone().addScaledVector(workPlanes[activePlane].normal,.08));saveViewportProject();recordDrawingHistory();return true;
+ commitDrawnObject(obj);
+ updateMeasureAt('Círculo por 3 puntos','Radio: '+fmt(circle.radius)+' cm',center.clone().addScaledVector(workPlanes[activePlane].normal,.08));saveAndRecord();return true;
 }
 function makeSlotShape(start,end,widthPoint,preview){
  const a=planeCoords(start),b=planeCoords(end),w=planeCoords(widthPoint),du=b.u-a.u,dv=b.v-a.v,length=Math.hypot(du,dv);
@@ -2543,9 +2572,9 @@ function makeSlotShape(start,end,widthPoint,preview){
 }
 function addSlotPoint(point){
  if(!point)return false;
- if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Ranura: primer centro fijado':'Ranura: segundo centro fijado · marca el ancho';hideMeasure();saveViewportProject();recordDrawingHistory();return true;}
+ if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Ranura: primer centro fijado':'Ranura: segundo centro fijado · marca el ancho';hideMeasure();saveAndRecord();return true;}
  const start=arcPoints[0],end=arcPoints[1],widthPoint=point.clone();
- if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+ clearPreview();
  const obj=makeSlotShape(start,end,widthPoint,false);
  if(!obj){document.getElementById('saveState').textContent='Ranura inválida · define una longitud y un ancho';return false;}
  const a=planeCoords(start),b=planeCoords(end),w=planeCoords(widthPoint),radius=Math.abs((b.u-a.u)*(w.v-a.v)-(b.v-a.v)*(w.u-a.u))/Math.hypot(b.u-a.u,b.v-a.v);
@@ -2553,7 +2582,7 @@ function addSlotPoint(point){
  obj.userData.sketch=meta;scene.add(obj);drawnObjects.push(obj);arcPoints=[];refreshWorkspacePanels();
  document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';
  updateMeasureAt('Ranura · ancho: '+fmt(radius*2)+' cm','Longitud entre centros: '+fmt(start.distanceTo(end))+' cm',point.clone().addScaledVector(workPlanes[activePlane].normal,.08));
- saveViewportProject();recordDrawingHistory();return true;
+ saveAndRecord();return true;
 }
 function makeBezierShape(start,control,end,preview){
  const a=planeCoords(start),c=planeCoords(control),b=planeCoords(end);
@@ -2563,16 +2592,16 @@ function makeBezierShape(start,control,end,preview){
 }
 function addBezierPoint(point){
  if(!point)return false;
- if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Bézier: inicio fijado':'Bézier: punto de control fijado · marca el final';hideMeasure();saveViewportProject();recordDrawingHistory();return true;}
+ if(arcPoints.length<2){arcPoints.push(point.clone());document.getElementById('saveState').textContent=arcPoints.length===1?'Bézier: inicio fijado':'Bézier: punto de control fijado · marca el final';hideMeasure();saveAndRecord();return true;}
  const start=arcPoints[0],control=arcPoints[1],end=point.clone();
- if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}
+ clearPreview();
  const obj=makeBezierShape(start,control,end,false);
  if(!obj){document.getElementById('saveState').textContent='Bézier inválida · separa el punto inicial y final';return false;}
  const meta=createSketchDefinition('bezier',obj.userData.controlPoints,activePlane,{start:start.toArray(),control:control.toArray(),end:end.toArray()});
  obj.userData.sketch=meta;scene.add(obj);drawnObjects.push(obj);arcPoints=[];refreshWorkspacePanels();
  document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';
  updateMeasureAt('Bézier cuadrática','Curva definida por inicio, control y final',control.clone().addScaledVector(workPlanes[activePlane].normal,.08));
- saveViewportProject();recordDrawingHistory();return true;
+ saveAndRecord();return true;
 }
 function makeArcShape(start,through,end,preview){
  const a=planeCoords(start),m=planeCoords(through),b=planeCoords(end),det=2*(a.u*(m.v-b.v)+m.u*(b.v-a.v)+b.u*(a.v-m.v));
@@ -2638,7 +2667,7 @@ function setView(name){
 function animate(){cancelAnimationFrame(raf);const tick=()=>{raf=requestAnimationFrame(tick);if(controls){controls.update();}if(renderer&&scene&&camera){renderer.render(scene,camera);updateAxisIndicators();positionMeasure();positionDimLabels();}};tick();}
 function stopViewport(){if(raf)cancelAnimationFrame(raf);raf=0;}
 function saveViewportProject(){if(!activeProjectId||!window.nocturneProjectData)return false;const objects=drawnObjects.map(serializeSketchObject);window.nocturneProjectData.set(activeProjectId,{schema:SKETCH_SCHEMA_VERSION,objects,sketches:sketchLayers.map(layer=>({...layer})),activeSketchId,sketchMode,sketchPlane,activeLine:linePoints.map(p=>[p.x,p.y,p.z]),activeArc:arcPoints.map(p=>[p.x,p.y,p.z]),dimensions:dimSerialize()});return true;}
-function loadViewportProject(id,resetHistory=true){if(!scene)return;if(touchStartTimer){clearTimeout(touchStartTimer);touchStartTimer=null;}activeTouchPointers.clear();pinchGesture=false;touchPendingEvent=null;touchLineGuideActive=false;cancelLineGesture();hideLineGuide();hideSnapFeedback();selectionPointerDown=null;setSelectedObject(null);activeProjectId=id;drawnObjects.forEach(o=>{scene.remove(o);disposePreview(o);});drawnObjects=[];if(lineObject){scene.remove(lineObject);disposePreview(lineObject);lineObject=null;}linePoints=[];if(previewObject){scene.remove(previewObject);disposePreview(previewObject);previewObject=null;}drawStart=null;const data=window.nocturneProjectData&&window.nocturneProjectData.get(id);sketchLayers=data&&Array.isArray(data.sketches)?data.sketches.filter(layer=>layer&&typeof layer.id==='string').map(layer=>({...layer,visible:layer.visible!==false})):[];activeSketchId=data&&typeof data.activeSketchId==='string'&&sketchLayers.some(layer=>layer.id===data.activeSketchId)?data.activeSketchId:null;sketchMode=!!activeSketchId;sketchPlane=data&&data.sketchPlane||((sketchLayers.find(layer=>layer.id===activeSketchId)||{}).plane)||'XZ';arcPoints=data&&Array.isArray(data.activeArc)?data.activeArc.filter(p=>Array.isArray(p)&&p.length===3).map(p=>new THREE.Vector3(p[0],p[1],p[2])):[];if(data&&Array.isArray(data.objects)){let legacyLayer=null;data.objects.forEach(item=>{if(!item||!Array.isArray(item.points)||item.points.length<6)return;const pts=[];for(let i=0;i+2<item.points.length;i+=3)pts.push(new THREE.Vector3(item.points[i],item.points[i+1],item.points[i+2]));const obj=makeFatStroke(pts,Number.isFinite(item.color)?item.color:0xe5efff,1,!!item.closed);if(!obj)return;obj.userData.sketch=normalizeSketchDefinition(item.sketch,!!item.closed,pts);obj.userData.layerVisible=item.visible!==false;const owningLayer=sketchLayers.find(layer=>layer.id===obj.userData.sketch.sketchId);obj.visible=obj.userData.layerVisible&&(!owningLayer||owningLayer.visible!==false);if(!obj.userData.sketch.sketchId||!sketchLayers.some(layer=>layer.id===obj.userData.sketch.sketchId)){if(!legacyLayer){legacyLayer=createSketchLayerRecord(obj.userData.sketch.plane,'Croquis recuperado');legacyLayer.status='completed';sketchLayers.push(legacyLayer);}obj.userData.sketch.sketchId=legacyLayer.id;}scene.add(obj);drawnObjects.push(obj);});}if(data&&Array.isArray(data.activeLine)&&data.activeLine.length){linePoints=data.activeLine.filter(p=>Array.isArray(p)&&p.length===3).map(p=>new THREE.Vector3(p[0],p[1],p[2]));if(linePoints.length){lineObject=makeFatStroke(linePoints,0xe5efff,1,false);scene.add(lineObject);}}const dockSketch=document.getElementById('dockSketch');if(dockSketch){dockSketch.classList.toggle('sketch-active',sketchMode);dockSketch.setAttribute('aria-pressed',String(sketchMode));dockSketch.title=sketchMode?'Terminar croquis · '+sketchPlane:'Iniciar un croquis en el plano seleccionado';const dockLabel=dockSketch.querySelector('small');if(dockLabel)dockLabel.textContent=sketchMode?'Terminar':'Croquis';}if(sketchMode&&workPlanes[sketchPlane])setWorkPlane(sketchPlane,true);document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';dimensions=data&&Array.isArray(data.dimensions)?data.dimensions.filter(d=>d&&typeof d.id==='string'&&d.kind):[];dimMigrate();dimSel=[];dimDraft=null;closeDimEditor();rebuildDims();drawDimHi();refreshWorkspacePanels();if(resetHistory)resetDrawingHistory();}
+function loadViewportProject(id,resetHistory=true){if(!scene)return;if(touchStartTimer){clearTimeout(touchStartTimer);touchStartTimer=null;}activeTouchPointers.clear();pinchGesture=false;touchPendingEvent=null;touchLineGuideActive=false;cancelLineGesture();hideLineGuide();hideSnapFeedback();selectionPointerDown=null;setSelectedObject(null);activeProjectId=id;drawnObjects.forEach(o=>{scene.remove(o);disposePreview(o);});drawnObjects=[];clearLinePreview();linePoints=[];clearPreview();drawStart=null;const data=window.nocturneProjectData&&window.nocturneProjectData.get(id);sketchLayers=data&&Array.isArray(data.sketches)?data.sketches.filter(layer=>layer&&typeof layer.id==='string').map(layer=>({...layer,visible:layer.visible!==false})):[];activeSketchId=data&&typeof data.activeSketchId==='string'&&sketchLayers.some(layer=>layer.id===data.activeSketchId)?data.activeSketchId:null;sketchMode=!!activeSketchId;sketchPlane=data&&data.sketchPlane||((sketchLayers.find(layer=>layer.id===activeSketchId)||{}).plane)||'XZ';arcPoints=data&&Array.isArray(data.activeArc)?data.activeArc.filter(p=>Array.isArray(p)&&p.length===3).map(p=>new THREE.Vector3(p[0],p[1],p[2])):[];if(data&&Array.isArray(data.objects)){let legacyLayer=null;data.objects.forEach(item=>{if(!item||!Array.isArray(item.points)||item.points.length<6)return;const pts=[];for(let i=0;i+2<item.points.length;i+=3)pts.push(new THREE.Vector3(item.points[i],item.points[i+1],item.points[i+2]));const obj=makeFatStroke(pts,Number.isFinite(item.color)?item.color:0xe5efff,1,!!item.closed);if(!obj)return;obj.userData.sketch=normalizeSketchDefinition(item.sketch,!!item.closed,pts);obj.userData.layerVisible=item.visible!==false;const owningLayer=sketchLayers.find(layer=>layer.id===obj.userData.sketch.sketchId);obj.visible=obj.userData.layerVisible&&(!owningLayer||owningLayer.visible!==false);if(!obj.userData.sketch.sketchId||!sketchLayers.some(layer=>layer.id===obj.userData.sketch.sketchId)){if(!legacyLayer){legacyLayer=createSketchLayerRecord(obj.userData.sketch.plane,'Croquis recuperado');legacyLayer.status='completed';sketchLayers.push(legacyLayer);}obj.userData.sketch.sketchId=legacyLayer.id;}scene.add(obj);drawnObjects.push(obj);});}if(data&&Array.isArray(data.activeLine)&&data.activeLine.length){linePoints=data.activeLine.filter(p=>Array.isArray(p)&&p.length===3).map(p=>new THREE.Vector3(p[0],p[1],p[2]));if(linePoints.length){lineObject=makeFatStroke(linePoints,0xe5efff,1,false);scene.add(lineObject);}}const dockSketch=document.getElementById('dockSketch');if(dockSketch){dockSketch.classList.toggle('sketch-active',sketchMode);dockSketch.setAttribute('aria-pressed',String(sketchMode));dockSketch.title=sketchMode?'Terminar croquis · '+sketchPlane:'Iniciar un croquis en el plano seleccionado';const dockLabel=dockSketch.querySelector('small');if(dockLabel)dockLabel.textContent=sketchMode?'Terminar':'Croquis';}if(sketchMode&&workPlanes[sketchPlane])setWorkPlane(sketchPlane,true);document.getElementById('saveState').textContent=drawnObjects.length+' elemento(s)';dimensions=data&&Array.isArray(data.dimensions)?data.dimensions.filter(d=>d&&typeof d.id==='string'&&d.kind):[];dimMigrate();dimSel=[];dimDraft=null;closeDimEditor();rebuildDims();drawDimHi();refreshWorkspacePanels();if(resetHistory)resetDrawingHistory();}
 function captureDrawingState(){return {schema:SKETCH_SCHEMA_VERSION,objects:drawnObjects.map(serializeSketchObject),sketches:sketchLayers.map(layer=>({...layer})),activeSketchId,sketchMode,sketchPlane,activeLine:linePoints.map(p=>[p.x,p.y,p.z]),activeArc:arcPoints.map(p=>[p.x,p.y,p.z]),dimensions:dimSerialize()};}
 function updateHistoryButtons(){const undo=document.getElementById('undoButton'),redo=document.getElementById('redoButton');if(undo)undo.disabled=drawingHistoryIndex<=0;if(redo)redo.disabled=drawingHistoryIndex<0||drawingHistoryIndex>=drawingHistory.length-1;}
 function resetDrawingHistory(){drawingHistory=[];drawingHistoryIndex=-1;historyProjectId=activeProjectId;recordDrawingHistory();}
