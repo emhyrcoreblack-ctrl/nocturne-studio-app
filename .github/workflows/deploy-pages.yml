@@ -1,4 +1,4 @@
-name: Deploy NOCTURNE STUDIO 3D to GitHub Pages
+name: Deploy NOCTURNE STUDIO to GitHub Pages
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate app sources
+      - name: Validate app source
         run: |
           python3 - <<'PY'
           from html.parser import HTMLParser
@@ -50,18 +50,16 @@ jobs:
                       self.scripts.append(''.join(self.current))
                       self.capture = False
 
-          for source in ('index.html', 'studio-3d.html'):
-              path = Path(source)
-              if not path.is_file():
-                  raise SystemExit(f'Missing app source: {source}')
-              parser = ModuleExtractor()
-              parser.feed(path.read_text(encoding='utf-8'))
-              if len(parser.scripts) != 1:
-                  raise SystemExit(f'{source}: expected one module script, found {len(parser.scripts)}')
-              Path(f'/tmp/{path.stem}.js').write_text(parser.scripts[0], encoding='utf-8')
+          path = Path('index.html')
+          if not path.is_file():
+              raise SystemExit('Missing app source: index.html')
+          parser = ModuleExtractor()
+          parser.feed(path.read_text(encoding='utf-8'))
+          if len(parser.scripts) != 1:
+              raise SystemExit(f'index.html: expected one module script, found {len(parser.scripts)}')
+          Path('/tmp/index.js').write_text(parser.scripts[0], encoding='utf-8')
           PY
           node --check /tmp/index.js
-          node --check /tmp/studio-3d.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
