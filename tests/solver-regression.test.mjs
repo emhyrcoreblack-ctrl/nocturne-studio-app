@@ -9,8 +9,8 @@ const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const a = html.indexOf('const dsSeg'), b = html.indexOf('/*DS-END*/');
 assert.ok(a > 0 && b > a, 'no se encontró el solver en index.html');
 const src = html.slice(a, b);
-const api=new Function(src+';return {dsSolve,dsErr,dsStep,dsPos,dsClone,dsSR,dsRad,dsLineD,dsStatus};')();
-const {dsSolve,dsErr}=api;
+const api=new Function(src+';return {dsSolve,dsErr,dsStep,dsPos,dsClone,dsSR,dsRad,dsLineD,dsStatus,dsMinSegs,dsCollapsed};')();
+const {dsSolve,dsErr,dsMinSegs,dsCollapsed}=api;
 const rnd=(()=>{let s=12345;return()=>{s=(s*16807)%2147483647;return s/2147483647-.5;};})();
 const line=(a,b,extra={})=>({uv:[{u:a[0],v:a[1]},{u:b[0],v:b[1]}],closed:false,type:'line',fixed:false,cen:null,obj:{},...extra});
 const poly=(pts,closed=true,type='rect')=>({uv:pts.map(p=>({u:p[0],v:p[1]})),closed,type,fixed:false,cen:null,obj:{}});
@@ -76,4 +76,16 @@ test('Dos cotas contradictorias entre los mismos puntos no se resuelven y no se 
   const S=mk({A:line([0,0],[4,3])},['A:0']);const t=Date.now();
   const ok=dsSolve(S,[{k:'dist',ra:{o:'A',p:0},rb:{o:'A',p:1},mode:'aligned',value:10,sign:1},{k:'dist',ra:{o:'A',p:0},rb:{o:'A',p:1},mode:'aligned',value:12,sign:1}]);
   assert.equal(ok,false);assert.ok(Date.now()-t<5000);
+});
+
+// Horizontal + Vertical sobre la misma línea la colapsa a un punto: ahora se detecta.
+test('Horizontal + Vertical sobre la misma línea se detecta como colapso a longitud cero',()=>{
+  const S=mk({A:line([0,0],[4,3])},['A:0']);const before=dsMinSegs(S);
+  dsSolve(S,[{k:'h',o:'A',s:0},{k:'v',o:'A',s:0}]);
+  assert.equal(dsCollapsed(S,before),'A');
+});
+test('Una restricción normal NO se marca como colapso',()=>{
+  const S=mk({R:poly([[0,0],[8.1,0.2],[8,5.1],[0.1,5]])},['R:0']);const before=dsMinSegs(S);
+  dsSolve(S,[{k:'h',o:'R',s:0},{k:'v',o:'R',s:1},{k:'h',o:'R',s:2},{k:'v',o:'R',s:3},{k:'dist',ra:{o:'R',p:0},rb:{o:'R',p:1},mode:'aligned',value:12,sign:1}]);
+  assert.equal(dsCollapsed(S,before),null);
 });
